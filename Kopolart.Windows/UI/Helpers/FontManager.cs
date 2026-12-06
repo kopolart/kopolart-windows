@@ -344,7 +344,7 @@ namespace Kopolart.Windows.UI.Helpers
         {
             if (item == null) return;
 
-            if (item.Font.Name == "Segoe MDL2 Assets" || item.Font.Name == "Segoe UI" || item.Font.Name.Contains("kopolart", StringComparison.OrdinalIgnoreCase))
+            if (item.Font.Name == "Segoe MDL2 Assets" || item.Font.Name.Contains("kopolart", StringComparison.OrdinalIgnoreCase))
             {
                 return;
             }

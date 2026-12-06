@@ -75,6 +75,11 @@ namespace Kopolart.Windows.Infrastructure.Services
                 info.Url = urlProp.GetString() ?? string.Empty;
             }
 
+            if (root.TryGetProperty("sha256", out var sha256Prop))
+            {
+                info.Sha256 = sha256Prop.GetString()?.Trim() ?? string.Empty;
+            }
+
             if (root.TryGetProperty("date", out var topDateProp))
             {
                 info.Date = topDateProp.GetString() ?? string.Empty;
@@ -85,8 +90,9 @@ namespace Kopolart.Windows.Infrastructure.Services
                 info.Url = AppConstants.Urls.FallbackDownloadUrl;
             }
 
-            Version.TryParse(info.Version, out var latestVersion);
-            Version.TryParse(currentVersion ?? string.Empty, out var localVersion);
+            UpdateInfo.TryNormalizeVersion(info.Version, out var latestVersion);
+            bool hasLocalVersion = UpdateInfo.TryNormalizeVersion(currentVersion, out var localVersion);
+            string cleanCurrentVersion = UpdateInfo.CleanVersionString(currentVersion);
 
             bool hasCumulativeUpdates = false;
 
@@ -119,16 +125,16 @@ namespace Kopolart.Windows.Infrastructure.Services
                             }
                         }
 
-                        Version.TryParse(nodeVerStr, out var parsedVer);
-                        parsedItems.Add((parsedVer ?? new Version(0, 0), nodeVerStr, dateStr, notesText));
+                        UpdateInfo.TryNormalizeVersion(nodeVerStr, out var parsedVer);
+                        parsedItems.Add((parsedVer, nodeVerStr, dateStr, notesText));
 
                         info.Updates.Add(new UpdateReleaseItem
                         {
                             Version = nodeVerStr,
                             Date = dateStr,
                             ReleaseNotes = notesText,
-                            IsCurrentVersion = !string.IsNullOrWhiteSpace(currentVersion) &&
-                                               string.Equals(nodeVerStr.Trim(), currentVersion.Trim(), StringComparison.OrdinalIgnoreCase)
+                            IsCurrentVersion = !string.IsNullOrWhiteSpace(cleanCurrentVersion) &&
+                                               string.Equals(nodeVerStr.Trim(), cleanCurrentVersion, StringComparison.OrdinalIgnoreCase)
                         });
                     }
                 }
@@ -143,11 +149,11 @@ namespace Kopolart.Windows.Infrastructure.Services
 
                 var sbNotes = new System.Text.StringBuilder();
 
-                if (localVersion != null && localVersion > new Version(0, 0))
+                if (hasLocalVersion && localVersion > new Version(0, 0))
                 {
                     foreach (var update in parsedItems)
                     {
-                        if (update.ver > localVersion && (latestVersion == null || update.ver <= latestVersion))
+                        if (update.ver > localVersion && (latestVersion == new Version(0, 0) || update.ver <= latestVersion))
                         {
                             hasCumulativeUpdates = true;
 

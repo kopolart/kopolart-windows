@@ -169,6 +169,9 @@ namespace Kopolart.Windows.Infrastructure.Settings
             SetKeepDesktopShortcut(true);
             SetClearCacheOnExit(false);
             SetNotifyNewContent(true);
+            SetAutoSaveDownloadsWithoutPrompt(false);
+            SetDefaultDownloadFolder("");
+            SetWallpaperPlaylistSettings(new Kopolart.Windows.Domain.Models.WallpaperPlaylistSettings());
 
             lock (_lock)
             {
@@ -711,6 +714,47 @@ namespace Kopolart.Windows.Infrastructure.Settings
 
         public bool GetClearCacheOnExit() { lock (_lock) { return _settings.ClearCacheOnExit; } }
         public void SetClearCacheOnExit(bool enabled) { lock (_lock) { _settings.ClearCacheOnExit = enabled; } SaveSettings(); }
+
+        public bool GetAutoSaveDownloadsWithoutPrompt() { lock (_lock) { return _settings.AutoSaveDownloadsWithoutPrompt; } }
+        public void SetAutoSaveDownloadsWithoutPrompt(bool enabled) { lock (_lock) { _settings.AutoSaveDownloadsWithoutPrompt = enabled; } SaveSettings(); }
+        public string GetDefaultDownloadFolder() { lock (_lock) { return _settings.DefaultDownloadFolder ?? ""; } }
+        public void SetDefaultDownloadFolder(string folderPath) { lock (_lock) { _settings.DefaultDownloadFolder = folderPath ?? ""; } SaveSettings(); }
+
+        public Kopolart.Windows.Domain.Models.WallpaperPlaylistSettings GetWallpaperPlaylistSettings()
+        {
+            lock (_lock)
+            {
+                _settings.WallpaperPlaylist ??= new Kopolart.Windows.Domain.Models.WallpaperPlaylistSettings();
+                _settings.WallpaperPlaylist.Entries ??= new List<Kopolart.Windows.Domain.Models.WallpaperPlaylistEntry>();
+                return new Kopolart.Windows.Domain.Models.WallpaperPlaylistSettings
+                {
+                    IsEnabled = _settings.WallpaperPlaylist.IsEnabled,
+                    Interval = _settings.WallpaperPlaylist.Interval,
+                    Shuffle = _settings.WallpaperPlaylist.Shuffle,
+                    Placement = _settings.WallpaperPlaylist.Placement,
+                    MonitorId = _settings.WallpaperPlaylist.MonitorId ?? string.Empty,
+                    CurrentIndex = _settings.WallpaperPlaylist.CurrentIndex,
+                    LastRotatedUtc = _settings.WallpaperPlaylist.LastRotatedUtc,
+                    Entries = _settings.WallpaperPlaylist.Entries
+                        .Select(e => new Kopolart.Windows.Domain.Models.WallpaperPlaylistEntry
+                        {
+                            Id = e.Id,
+                            FileName = e.FileName,
+                            FilePath = e.FilePath,
+                            AddedAtUtc = e.AddedAtUtc
+                        }).ToList()
+                };
+            }
+        }
+
+        public void SetWallpaperPlaylistSettings(Kopolart.Windows.Domain.Models.WallpaperPlaylistSettings playlist)
+        {
+            lock (_lock)
+            {
+                _settings.WallpaperPlaylist = playlist ?? new Kopolart.Windows.Domain.Models.WallpaperPlaylistSettings();
+            }
+            SaveSettings();
+        }
 
         public bool GetNotifyNewContent() { lock (_lock) { return _settings.NotifyNewContent; } }
         public void SetNotifyNewContent(bool enabled) { lock (_lock) { _settings.NotifyNewContent = enabled; } SaveSettings(); }

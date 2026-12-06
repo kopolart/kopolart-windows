@@ -4,6 +4,7 @@ using System;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Kopolart.Windows.Infrastructure.Services
@@ -19,17 +20,20 @@ namespace Kopolart.Windows.Infrastructure.Services
 
         private const string CheckArgument = "--rss-check";
         private const int RunEveryDays = 3;
-        private const int MaxCommandWaitMs = 20000;
+
+        private readonly SemaphoreSlim _syncGate = new(1, 1);
 
         public bool IsRegistered()
         {
-            return RunSchtasks("/Query", "/TN", TaskName) == 0;
+            var (exitCode, _, _) = SchtasksRunner.RunWithOutput("/Query", "/TN", TaskName);
+            return exitCode == 0;
         }
 
         public void Sync(bool notificationsEnabled)
         {
-            _ = Task.Run(() =>
+            _ = Task.Run(async () =>
             {
+                await _syncGate.WaitAsync().ConfigureAwait(false);
                 try
                 {
                     if (notificationsEnabled)
@@ -45,6 +49,10 @@ namespace Kopolart.Windows.Infrastructure.Services
                 {
                     Debug.WriteLine($"[WindowsBackgroundPostCheck] Sync failed: {ex.Message}");
                 }
+                finally
+                {
+                    _syncGate.Release();
+                }
             });
         }
 
@@ -57,13 +65,17 @@ namespace Kopolart.Windows.Infrastructure.Services
                 return;
             }
 
-            if (IsRegistered())
+            // Re-register with /F whenever the task is missing OR points to a stale exe path (e.g. portable exe moved).
+            var (queryExitCode, queryStdOut, _) = SchtasksRunner.RunWithOutput("/Query", "/TN", TaskName, "/FO", "LIST", "/V");
+            if (queryExitCode == 0 && queryStdOut.Contains(executablePath, StringComparison.OrdinalIgnoreCase))
+            {
                 return;
+            }
 
             // First run one hour from now, then every N days.
             string startTime = DateTime.Now.AddHours(1).ToString("HH:mm", CultureInfo.InvariantCulture);
 
-            int exitCode = RunSchtasks(
+            var (exitCode, _, _) = SchtasksRunner.RunWithOutput(
                 "/Create",
                 "/F",
                 "/TN", TaskName,
@@ -83,56 +95,10 @@ namespace Kopolart.Windows.Infrastructure.Services
             if (!IsRegistered())
                 return;
 
-            int exitCode = RunSchtasks("/Delete", "/TN", TaskName, "/F");
+            var (exitCode, _, _) = SchtasksRunner.RunWithOutput("/Delete", "/TN", TaskName, "/F");
             if (exitCode != 0)
             {
                 Debug.WriteLine($"[WindowsBackgroundPostCheck] Task deletion failed with exit code {exitCode}.");
-            }
-        }
-
-        private static int RunSchtasks(params string[] arguments)
-        {
-            try
-            {
-                var startInfo = new ProcessStartInfo
-                {
-                    FileName = "schtasks.exe",
-                    CreateNoWindow = true,
-                    UseShellExecute = false,
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true
-                };
-
-                foreach (var argument in arguments)
-                {
-                    startInfo.ArgumentList.Add(argument);
-                }
-
-                using var process = Process.Start(startInfo);
-                if (process == null)
-                    return -1;
-
-                // Read both streams before waiting so a full pipe buffer can never block the process.
-                string standardOutput = process.StandardOutput.ReadToEnd();
-                string standardError = process.StandardError.ReadToEnd();
-
-                if (!process.WaitForExit(MaxCommandWaitMs))
-                {
-                    try { process.Kill(entireProcessTree: true); } catch (Exception ex) { System.Diagnostics.Debug.WriteLine($"[WindowsBackgroundPostCheckService] Failed to kill timed-out process tree: {ex.Message}"); }
-                    return -1;
-                }
-
-                if (process.ExitCode != 0)
-                {
-                    Debug.WriteLine($"[WindowsBackgroundPostCheck] schtasks {string.Join(' ', arguments)} -> {process.ExitCode}: {standardOutput} {standardError}");
-                }
-
-                return process.ExitCode;
-            }
-            catch (Exception ex)
-            {
-                Debug.WriteLine($"[WindowsBackgroundPostCheck] schtasks failed: {ex.Message}");
-                return -1;
             }
         }
     }

@@ -168,8 +168,8 @@ namespace Kopolart.Windows.Infrastructure.Services
         {
             const string installerUrl = "https://go.microsoft.com/fwlink/p/?LinkId=2124703";
 
-            // Prefer the bundled installer (shipped next to the exe) over downloading
-            var bundledInstaller = Path.Combine(AppContext.BaseDirectory, AppConstants.Files.WebViewRuntimeExe);
+            // Prefer the bundled bootstrapper installer (shipped next to the exe) over downloading
+            var bundledInstaller = Path.Combine(AppContext.BaseDirectory, AppConstants.Files.WebViewBootstrapperExe);
             bool useBundled = File.Exists(bundledInstaller);
             bool downloadedInstaller = false;
 
@@ -220,12 +220,12 @@ namespace Kopolart.Windows.Infrastructure.Services
                         }
                     }
                     downloadedInstaller = true;
+                }
 
-                    // Never hand an unverified binary to an elevated ("runas") launch.
-                    if (!AuthenticodeVerifier.IsTrustedMicrosoftBinary(installerPath))
-                    {
-                        throw new InvalidOperationException("Downloaded WebView2 installer failed Authenticode signature verification.");
-                    }
+                // Never hand an unverified binary (bundled or downloaded) to an elevated ("runas") launch.
+                if (!AuthenticodeVerifier.IsTrustedMicrosoftBinary(installerPath))
+                {
+                    throw new InvalidOperationException("WebView2 installer failed Authenticode signature verification.");
                 }
 
                 progress?.Report(100);

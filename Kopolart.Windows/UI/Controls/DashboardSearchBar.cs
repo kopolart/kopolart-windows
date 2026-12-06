@@ -1,4 +1,4 @@
-using Kopolart.Windows.Application.Interfaces;
+﻿using Kopolart.Windows.Application.Interfaces;
 using Kopolart.Windows.Domain.Constants;
 using Kopolart.Windows.Domain.Models;
 using Kopolart.Windows.UI.Constants;

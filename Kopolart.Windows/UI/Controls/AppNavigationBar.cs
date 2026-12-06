@@ -270,11 +270,13 @@ namespace Kopolart.Windows.UI.Controls
 
         public void OpenDownloadsDialog()
         {
+            var playlistService = Program.ServiceProvider?.GetService(typeof(IWallpaperPlaylistService)) as IWallpaperPlaylistService;
             using var dialog = new DownloadsDialog(
                 _settingsManager,
                 _isDarkModeProvider(),
                 _wallpaperService,
-                url => _parentForm.ShowWebView(url));
+                url => _parentForm.DownloadUrl(url),
+                playlistService);
             dialog.ShowDialog(_parentForm.AsForm);
         }
 

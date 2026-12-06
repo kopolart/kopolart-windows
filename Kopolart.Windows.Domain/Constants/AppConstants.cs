@@ -42,6 +42,7 @@ namespace Kopolart.Windows.Domain.Constants
         public static class Files
         {
             public const string WebViewRuntimeExe = "msedgewebview2.exe";
+            public const string WebViewBootstrapperExe = "MicrosoftEdgeWebView2Setup.exe";
         }
 
         public static class Paths

@@ -72,7 +72,7 @@ KopolArt for Windows is a real desktop client: native windows, native dialogs an
 - Chromium-based **WebView2** rendering with GPU acceleration and smooth scrolling.
 - Full **navigation bar**: back, forward, home, reload and the current address.
 - **Find bar** (`Ctrl+F`) with match counter and next / previous navigation.
-- **Bookmarks** (`Ctrl+D`) with a themed edit dialog, **history** (`Ctrl+H`) with search and grouping, and **downloads** (`Ctrl+J`).
+- **Bookmarks** (`Ctrl+D`) with a themed edit dialog, **history** (`Ctrl+H`) with search and grouping, and **downloads**.
 - **Normal and hard reload** (`Ctrl+R` / `F5`, `Ctrl+Shift+R`) plus `Alt+←` / `Alt+→` navigation.
 - **External links open in your default browser** while the KopolArt session stays inside the app.
 - **Light and dark themes** shared by the web content and every native dialog.

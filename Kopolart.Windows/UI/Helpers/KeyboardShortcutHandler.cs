@@ -15,18 +15,9 @@ namespace Kopolart.Windows.UI.Helpers
         /// <param name="onBookmarkCurrentPage">Called when Ctrl+D is pressed.</param>
         /// <param name="onHardRefresh">Called when Ctrl+Shift+R is pressed.</param>
         /// <param name="onShowHistory">Called when Ctrl+H is pressed.</param>
-        /// <param name="onShowDownloads">Called when Ctrl+J is pressed.</param>
-        /// <param name="onShowDashboard">Called when Alt+Home is pressed to toggle/show dashboard.</param>
         /// <returns>True if the key was handled.</returns>
-        public static bool ProcessKey(Keys keyData, WebViewController controller, Action onBackOrExit, Action? onBookmarkCurrentPage = null, Action? onHardRefresh = null, Action? onShowHistory = null, Action? onShowDownloads = null, Action? onShowDashboard = null)
+        public static bool ProcessKey(Keys keyData, WebViewController controller, Action onBackOrExit, Action? onBookmarkCurrentPage = null, Action? onHardRefresh = null, Action? onShowHistory = null)
         {
-            // Alt+Home to Toggle / Show Dashboard
-            if (keyData == (Keys.Alt | Keys.Home))
-            {
-                onShowDashboard?.Invoke();
-                return true;
-            }
-
             if (controller.WebView is { CoreWebView2: not null })
             {
                 // Ctrl+Shift+R to Clear Cache and Reload (Hard Refresh)
@@ -88,13 +79,6 @@ namespace Kopolart.Windows.UI.Helpers
                 if (keyData == (Keys.Control | Keys.H))
                 {
                     onShowHistory?.Invoke();
-                    return true;
-                }
-
-                // Ctrl+J to Open Downloads Dialog
-                if (keyData == (Keys.Control | Keys.J))
-                {
-                    onShowDownloads?.Invoke();
                     return true;
                 }
             }

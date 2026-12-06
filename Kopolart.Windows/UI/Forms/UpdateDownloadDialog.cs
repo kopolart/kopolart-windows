@@ -16,6 +16,7 @@ namespace Kopolart.Windows.UI.Forms
     {
         private readonly string _downloadUrl;
         private readonly string _expectedVersion;
+        private readonly string? _expectedSha256;
         private readonly IDownloadService _downloadService;
         private readonly IUpdatePackageVerifier _packageVerifier;
         private CancellationTokenSource? _cts;
@@ -30,11 +31,13 @@ namespace Kopolart.Windows.UI.Forms
             string expectedVersion,
             bool isDark,
             IDownloadService downloadService,
-            IUpdatePackageVerifier packageVerifier)
+            IUpdatePackageVerifier packageVerifier,
+            string? expectedSha256 = null)
             : base(isDark)
         {
             _downloadUrl = downloadUrl;
             _expectedVersion = expectedVersion ?? string.Empty;
+            _expectedSha256 = expectedSha256;
             _downloadService = downloadService ?? throw new ArgumentNullException(nameof(downloadService));
             _packageVerifier = packageVerifier ?? throw new ArgumentNullException(nameof(packageVerifier));
 
@@ -177,7 +180,7 @@ namespace Kopolart.Windows.UI.Forms
                 }
 
                 // Validate downloaded file integrity and metadata before launching file swap
-                if (!_packageVerifier.ValidatePackage(tempNewExe))
+                if (!_packageVerifier.ValidatePackage(tempNewExe, _expectedSha256))
                 {
                     TryDeleteFile(tempNewExe);
                     throw new InvalidOperationException("Downloaded update failed integrity verification.");
@@ -233,13 +236,16 @@ namespace Kopolart.Windows.UI.Forms
                     requiresElevation = true;
                 }
 
-                var scriptPath = Path.Combine(Path.GetTempPath(), $"kopolart-update-{Guid.NewGuid():N}.cmd");
-                File.WriteAllText(scriptPath, BuildSwapScript(currentExe, tempNewExe));
+                var scriptPath = Path.Combine(Path.GetTempPath(), $"kopolart-update-{Guid.NewGuid():N}.ps1");
+                File.WriteAllText(
+                    scriptPath,
+                    BuildSwapScript(currentExe, tempNewExe),
+                    new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
 
                 Process.Start(new ProcessStartInfo
                 {
-                    FileName = "cmd.exe",
-                    Arguments = $"/c \"\"{scriptPath}\"\"",
+                    FileName = "powershell.exe",
+                    Arguments = $"-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File \"{scriptPath}\"",
                     CreateNoWindow = !requiresElevation,
                     UseShellExecute = requiresElevation,
                     Verb = requiresElevation ? "runas" : "",
@@ -251,55 +257,64 @@ namespace Kopolart.Windows.UI.Forms
             catch (Exception ex)
             {
                 Debug.WriteLine($"Failed to start file swap: {ex}");
-                CustomMessageBox.Show(this, ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error, IsDark);
+                CustomMessageBox.Show(this, ex.Message, TextManager.GetString("Error"), MessageBoxButtons.OK, MessageBoxIcon.Error, IsDark);
             }
         }
 
         /// <summary>
-        /// Builds the swap script. Rather than deleting the old exe immediately, it first renames
-        /// the current executable to .old (with retries for process termination). If moving the new
-        /// executable into place fails, it safely rolls back by restoring the .old file, ensuring
-        /// the user is never left without an executable.
+        /// Builds a UTF-8 BOM PowerShell swap script using literal single-quoted paths so Persian/Unicode
+        /// folder names, spaces, and special characters ('%' or '!') are handled safely.
+        /// Renames the current exe to .old before moving the new exe in, rolling back on failure.
         /// </summary>
         private static string BuildSwapScript(string currentExe, string tempNewExe)
         {
-            string backupExe = currentExe + ".old";
-            string currentExeFileName = Path.GetFileName(currentExe);
-            string backupExeFileName = Path.GetFileName(backupExe);
-            string psEscapedCurrentExe = currentExe.Replace("'", "''");
+            string qCurrentExe = currentExe.Replace("'", "''");
+            string qTempNewExe = tempNewExe.Replace("'", "''");
 
             return string.Join("\r\n",
-                "@echo off",
-                "setlocal enabledelayedexpansion",
-                $"if exist \"{backupExe}\" del /f /q \"{backupExe}\" >nul 2>&1",
-                "set /a tries=0",
-                ":waitrename",
-                $"ren \"{currentExe}\" \"{backupExeFileName}\" >nul 2>&1",
-                $"if exist \"{currentExe}\" (",
-                "    set /a tries+=1",
-                "    if !tries! geq 60 goto restartold",
-                "    ping -n 2 127.0.0.1 >nul",
-                "    goto waitrename",
-                ")",
-                "set /a tries=0",
-                ":trymove",
-                $"move /y \"{tempNewExe}\" \"{currentExe}\" >nul 2>&1",
-                $"if not exist \"{currentExe}\" (",
-                "    set /a tries+=1",
-                "    if !tries! geq 30 goto rollback",
-                "    ping -n 2 127.0.0.1 >nul",
-                "    goto trymove",
-                ")",
-                $"del /f /q \"{backupExe}\" >nul 2>&1",
-                $"powershell -NoProfile -NonInteractive -Command \"Start-Process '{psEscapedCurrentExe}' -ArgumentList '--updated'\" 2>nul || start \"\" \"{currentExe}\" --updated",
-                "goto cleanup",
-                ":rollback",
-                $"if not exist \"{currentExe}\" if exist \"{backupExe}\" ren \"{backupExe}\" \"{currentExeFileName}\" >nul 2>&1",
-                ":restartold",
-                $"if exist \"{currentExe}\" (powershell -NoProfile -NonInteractive -Command \"Start-Process '{psEscapedCurrentExe}'\" 2>nul || start \"\" \"{currentExe}\")",
-                ":cleanup",
-                $"del /f /q \"{tempNewExe}\" >nul 2>&1",
-                "(goto) 2>nul & del \"%~f0\"",
+                "$ErrorActionPreference = 'SilentlyContinue'",
+                $"$currentExe = '{qCurrentExe}'",
+                $"$tempNewExe = '{qTempNewExe}'",
+                "$backupExe = $currentExe + '.old'",
+                "if (Test-Path -LiteralPath $backupExe) {",
+                "    Remove-Item -LiteralPath $backupExe -Force",
+                "}",
+                "$swappedOld = $false",
+                "for ($i = 0; $i -lt 60; $i++) {",
+                "    if (-not (Test-Path -LiteralPath $currentExe)) { $swappedOld = $true; break }",
+                "    Move-Item -LiteralPath $currentExe -Destination $backupExe -Force",
+                "    if (-not (Test-Path -LiteralPath $currentExe)) { $swappedOld = $true; break }",
+                "    Start-Sleep -Seconds 1",
+                "}",
+                "if (-not $swappedOld) {",
+                "    if (Test-Path -LiteralPath $currentExe) { Start-Process -FilePath $currentExe }",
+                "    if (Test-Path -LiteralPath $tempNewExe) { Remove-Item -LiteralPath $tempNewExe -Force }",
+                "    Remove-Item -LiteralPath $MyInvocation.MyCommand.Path -Force",
+                "    exit",
+                "}",
+                "$swappedNew = $false",
+                "for ($i = 0; $i -lt 30; $i++) {",
+                "    Move-Item -LiteralPath $tempNewExe -Destination $currentExe -Force",
+                "    if (Test-Path -LiteralPath $currentExe) { $swappedNew = $true; break }",
+                "    Start-Sleep -Seconds 1",
+                "}",
+                "if (-not $swappedNew) {",
+                "    if ((-not (Test-Path -LiteralPath $currentExe)) -and (Test-Path -LiteralPath $backupExe)) {",
+                "        Move-Item -LiteralPath $backupExe -Destination $currentExe -Force",
+                "    }",
+                "    if (Test-Path -LiteralPath $currentExe) { Start-Process -FilePath $currentExe }",
+                "    if (Test-Path -LiteralPath $tempNewExe) { Remove-Item -LiteralPath $tempNewExe -Force }",
+                "    Remove-Item -LiteralPath $MyInvocation.MyCommand.Path -Force",
+                "    exit",
+                "}",
+                "if (Test-Path -LiteralPath $backupExe) {",
+                "    Remove-Item -LiteralPath $backupExe -Force",
+                "}",
+                "Start-Process -FilePath $currentExe -ArgumentList '--updated'",
+                "if (Test-Path -LiteralPath $tempNewExe) {",
+                "    Remove-Item -LiteralPath $tempNewExe -Force",
+                "}",
+                "Remove-Item -LiteralPath $MyInvocation.MyCommand.Path -Force",
                 "");
         }
 

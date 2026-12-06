@@ -49,6 +49,7 @@ namespace Kopolart.Windows.UI.Forms
         private TrayIconManager? _trayIconManager;
         private AppNavigationBar _navBar = null!;
         private DashboardView _dashboardView = null!;
+        private DownloadTrayBar? _downloadTrayBar;
         private bool _isDashboardVisible = true;
         private string? _pendingNavigationUrl;
 
@@ -164,7 +165,8 @@ namespace Kopolart.Windows.UI.Forms
                 _settingsManager,
                 () => _navOverlay,
                 () => _navBar,
-                () => _dashboardView);
+                () => _dashboardView,
+                () => _downloadTrayBar);
 
             SystemAccessibility.Changed += OnSystemAccessibilityChanged;
 
@@ -188,7 +190,9 @@ namespace Kopolart.Windows.UI.Forms
                 _settingsManager,
                 _usageTracker,
                 () => _trayIconManager,
-                () => _themeCoordinator.IsDarkMode);
+                () => _themeCoordinator.IsDarkMode,
+                _downloadService,
+                (op, path) => _downloadTrayBar?.TrackDownload(op, path));
 
             _updateCoordinator = new StartupUpdateCoordinator(
                 _settingsManager,
@@ -297,6 +301,10 @@ namespace Kopolart.Windows.UI.Forms
                 _backupCoordinator);
             Controls.Add(_navBar);
 
+            _downloadTrayBar = new DownloadTrayBar(_themeCoordinator.IsDarkMode);
+            Controls.Add(_downloadTrayBar);
+            contentPanel.BringToFront();
+
             appIcon = _assetService.GetAppIcon();
             if (appIcon != null)
             {
@@ -343,9 +351,7 @@ namespace Kopolart.Windows.UI.Forms
                         },
                         _navBar.ToggleCurrentPageBookmark,
                         _navBar.PerformHardRefresh,
-                        _navBar.OpenHistoryDialog,
-                        _navBar.OpenDownloadsDialog,
-                        ToggleDashboard));
+                        _navBar.OpenHistoryDialog));
 
             InitializeTexts();
             _milestoneService.Start(this, () => _themeCoordinator.IsDarkMode);
@@ -489,9 +495,7 @@ namespace Kopolart.Windows.UI.Forms
                     },
                     _navBar.ToggleCurrentPageBookmark,
                     _navBar.PerformHardRefresh,
-                    _navBar.OpenHistoryDialog,
-                    _navBar.OpenDownloadsDialog,
-                    ToggleDashboard)))
+                    _navBar.OpenHistoryDialog)))
             {
                 return true;
             }
@@ -716,6 +720,8 @@ namespace Kopolart.Windows.UI.Forms
             UpdateWindowTitle();
         }
 
+        public void DownloadUrl(string url) => _downloadCoordinator.DownloadFromUrl(url);
+
         public void ShowWebView(string? targetUrl = null)
         {
             _isDashboardVisible = false;
@@ -801,7 +807,8 @@ namespace Kopolart.Windows.UI.Forms
 
         private void ShowAboutDialog()
         {
-            var version = System.Windows.Forms.Application.ProductVersion;
+            var version = Kopolart.Windows.Domain.Models.UpdateInfo.CleanVersionString(
+                System.Windows.Forms.Application.ProductVersion);
             string format = TextManager.GetString("AboutText");
             string aboutText = string.Format(format, version);
             string aboutTitle = TextManager.GetString("MenuAbout");

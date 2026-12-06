@@ -1,17 +1,27 @@
-﻿using Kopolart.Windows.Domain.Helpers;
+﻿using Kopolart.Windows.Application.Interfaces;
+using Kopolart.Windows.Domain.Helpers;
+using Kopolart.Windows.Domain.Models;
 using Kopolart.Windows.UI.Constants;
 using Kopolart.Windows.UI.Helpers;
 using Microsoft.Web.WebView2.Core;
 using System;
 using System.Drawing;
 using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace Kopolart.Windows.UI.Forms
 {
     public class DownloadProgressDialog : ThemedDialog
     {
-        private readonly CoreWebView2DownloadOperation _downloadOperation;
+        private readonly CoreWebView2DownloadOperation? _downloadOperation;
+        private readonly string _targetFilePath;
+        private readonly string? _directUrl;
+        private readonly IDownloadService? _downloadService;
+        private readonly Action<long>? _onDirectCompleted;
+        private CancellationTokenSource? _directCts;
+        private bool _directFinished;
 
         private Label lblFileName = null!;
         private Label lblStatus = null!;
@@ -23,6 +33,7 @@ namespace Kopolart.Windows.UI.Forms
             : base(isDark)
         {
             _downloadOperation = downloadOperation ?? throw new ArgumentNullException(nameof(downloadOperation));
+            _targetFilePath = downloadOperation.ResultFilePath;
 
             InitializeComponent();
             FontManager.ApplyCustomFont(this);
@@ -33,6 +44,27 @@ namespace Kopolart.Windows.UI.Forms
             _downloadOperation.StateChanged += DownloadOperation_StateChanged;
 
             UpdateProgress();
+        }
+
+        public DownloadProgressDialog(
+            string url,
+            string targetFilePath,
+            IDownloadService downloadService,
+            Action<long>? onCompleted,
+            bool isDark)
+            : base(isDark)
+        {
+            _directUrl = url ?? throw new ArgumentNullException(nameof(url));
+            _targetFilePath = targetFilePath ?? throw new ArgumentNullException(nameof(targetFilePath));
+            _downloadService = downloadService ?? throw new ArgumentNullException(nameof(downloadService));
+            _onDirectCompleted = onCompleted;
+
+            InitializeComponent();
+            FontManager.ApplyCustomFont(this);
+            InitializeTheme();
+
+            progressBar.Style = ProgressBarStyle.Marquee;
+            lblStatus.Text = TextManager.GetString("DownloadingStarting");
         }
 
         private void InitializeComponent()
@@ -60,7 +92,7 @@ namespace Kopolart.Windows.UI.Forms
             lblFileName.Font = FontManager.CreateBlackFont(9.5F);
             lblFileName.Location = new Point(20, 20);
             lblFileName.Size = new Size(360, 20);
-            lblFileName.Text = Path.GetFileName(_downloadOperation.ResultFilePath);
+            lblFileName.Text = Path.GetFileName(_targetFilePath);
             lblFileName.AutoEllipsis = true;
 
             progressBar.Location = new Point(20, 50);
@@ -152,6 +184,7 @@ namespace Kopolart.Windows.UI.Forms
 
         private void UpdateProgress()
         {
+            if (_downloadOperation == null) return;
             try
             {
                 if (IsDisposed) return;
@@ -159,23 +192,7 @@ namespace Kopolart.Windows.UI.Forms
                 long received = _downloadOperation.BytesReceived;
                 ulong? total = _downloadOperation.TotalBytesToReceive;
 
-                double receivedMb = received / (1024.0 * 1024.0);
-
-                if (total.HasValue && total.Value > 0)
-                {
-                    double totalMb = total.Value / (1024.0 * 1024.0);
-                    int percent = (int)((double)received / total.Value * 100);
-                    progressBar.Style = ProgressBarStyle.Continuous;
-                    progressBar.Value = Math.Clamp(percent, 0, 100);
-
-                    string format = TextManager.GetString("DownloadProgress");
-                    lblStatus.Text = string.Format(format, percent, receivedMb.ToString("0.00"), totalMb.ToString("0.00"));
-                }
-                else
-                {
-                    progressBar.Style = ProgressBarStyle.Marquee;
-                    lblStatus.Text = $"در حال دانلود: {PersianNumberHelper.ToPersianDigits(receivedMb.ToString("0.00"))} مگابایت";
-                }
+                UpdateProgressUI(received, total.HasValue ? (long)total.Value : null);
             }
             catch (Exception ex)
             {
@@ -183,38 +200,76 @@ namespace Kopolart.Windows.UI.Forms
             }
         }
 
-        private void HandleStateChanged()
+        private void UpdateProgressUI(long received, long? total)
         {
             if (IsDisposed) return;
+            double receivedMb = received / (1024.0 * 1024.0);
+
+            if (total.HasValue && total.Value > 0)
+            {
+                double totalMb = total.Value / (1024.0 * 1024.0);
+                int percent = (int)((double)received / total.Value * 100);
+                progressBar.Style = ProgressBarStyle.Continuous;
+                progressBar.Value = Math.Clamp(percent, 0, 100);
+
+                string format = TextManager.GetString("DownloadProgress");
+                lblStatus.Text = string.Format(format, percent, receivedMb.ToString("0.00"), totalMb.ToString("0.00"));
+            }
+            else
+            {
+                progressBar.Style = ProgressBarStyle.Marquee;
+                lblStatus.Text = $"در حال دانلود: {PersianNumberHelper.ToPersianDigits(receivedMb.ToString("0.00"))} مگابایت";
+            }
+        }
+
+        private void HandleStateChanged()
+        {
+            if (IsDisposed || _downloadOperation == null) return;
 
             var state = _downloadOperation.State;
             if (state == CoreWebView2DownloadState.Completed)
             {
-                progressBar.Value = 100;
-                lblStatus.Text = TextManager.GetString("DownloadComplete");
-                btnCancel.Text = TextManager.GetString("Close");
-                btnCancel.Click -= BtnCancel_Click;
-                btnCancel.Click += (s, e) => Close();
-                
-                btnOpenFolder.Visible = true;
+                MarkCompleted();
             }
             else if (state == CoreWebView2DownloadState.Interrupted)
             {
-                lblStatus.Text = TextManager.GetString("DownloadFailed");
-                btnCancel.Text = TextManager.GetString("Close");
-                btnCancel.Click -= BtnCancel_Click;
-                btnCancel.Click += (s, e) => Close();
+                MarkFailed();
             }
+        }
+
+        private void MarkCompleted()
+        {
+            if (IsDisposed) return;
+            progressBar.Style = ProgressBarStyle.Continuous;
+            progressBar.Value = 100;
+            lblStatus.Text = TextManager.GetString("DownloadComplete");
+            SwitchCancelToClose();
+            btnOpenFolder.Visible = true;
+        }
+
+        private void MarkFailed()
+        {
+            if (IsDisposed) return;
+            progressBar.Style = ProgressBarStyle.Continuous;
+            lblStatus.Text = TextManager.GetString("DownloadFailed");
+            SwitchCancelToClose();
+        }
+
+        private void SwitchCancelToClose()
+        {
+            btnCancel.Text = TextManager.GetString("Close");
+            btnCancel.Click -= BtnCancel_Click;
+            btnCancel.Click += (s, e) => Close();
         }
 
         private void BtnOpenFolder_Click(object? sender, EventArgs e)
         {
             try
             {
-                string dir = Path.GetDirectoryName(_downloadOperation.ResultFilePath) ?? "";
+                string dir = Path.GetDirectoryName(_targetFilePath) ?? "";
                 if (Directory.Exists(dir))
                 {
-                    System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{_downloadOperation.ResultFilePath}\"");
+                    System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{_targetFilePath}\"");
                 }
             }
             catch (Exception ex)
@@ -227,9 +282,17 @@ namespace Kopolart.Windows.UI.Forms
         {
             try
             {
-                if (_downloadOperation.State == CoreWebView2DownloadState.InProgress)
+                if (_downloadOperation != null)
                 {
-                    _downloadOperation.Cancel();
+                    if (_downloadOperation.State == CoreWebView2DownloadState.InProgress)
+                    {
+                        _downloadOperation.Cancel();
+                        lblStatus.Text = TextManager.GetString("DownloadCancelled");
+                    }
+                }
+                else if (!_directFinished)
+                {
+                    _directCts?.Cancel();
                     lblStatus.Text = TextManager.GetString("DownloadCancelled");
                 }
             }
@@ -238,6 +301,41 @@ namespace Kopolart.Windows.UI.Forms
                 System.Diagnostics.Debug.WriteLine($"Failed to cancel download: {ex.Message}");
             }
             Close();
+        }
+
+        protected override async void OnShown(EventArgs e)
+        {
+            base.OnShown(e);
+            if (_downloadService == null || string.IsNullOrWhiteSpace(_directUrl))
+                return;
+
+            _directCts = new CancellationTokenSource();
+            try
+            {
+                long lastBytes = 0;
+                var progress = new Progress<DownloadProgressReport>(report =>
+                {
+                    lastBytes = report.BytesReceived;
+                    UpdateProgressUI(report.BytesReceived, report.TotalBytes);
+                });
+
+                await _downloadService.DownloadFileAsync(_directUrl, _targetFilePath, progress, _directCts.Token);
+                _directFinished = true;
+
+                long finalBytes = File.Exists(_targetFilePath) ? new FileInfo(_targetFilePath).Length : lastBytes;
+                _onDirectCompleted?.Invoke(finalBytes);
+                MarkCompleted();
+            }
+            catch (OperationCanceledException)
+            {
+                _directFinished = true;
+            }
+            catch (Exception ex)
+            {
+                _directFinished = true;
+                System.Diagnostics.Debug.WriteLine($"Direct download failed: {ex.Message}");
+                MarkFailed();
+            }
         }
 
         protected override void OnLoad(EventArgs e)
@@ -253,8 +351,16 @@ namespace Kopolart.Windows.UI.Forms
 
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
-            _downloadOperation.BytesReceivedChanged -= DownloadOperation_BytesReceivedChanged;
-            _downloadOperation.StateChanged -= DownloadOperation_StateChanged;
+            if (_downloadOperation != null)
+            {
+                _downloadOperation.BytesReceivedChanged -= DownloadOperation_BytesReceivedChanged;
+                _downloadOperation.StateChanged -= DownloadOperation_StateChanged;
+            }
+            if (!_directFinished)
+            {
+                _directCts?.Cancel();
+            }
+            _directCts?.Dispose();
             base.OnFormClosing(e);
         }
     }

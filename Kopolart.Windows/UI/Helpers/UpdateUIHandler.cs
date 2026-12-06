@@ -19,7 +19,7 @@ namespace Kopolart.Windows.UI.Helpers
             ArgumentNullException.ThrowIfNull(downloadService);
             ArgumentNullException.ThrowIfNull(packageVerifier);
 
-            using (var downloadDialog = new UpdateDownloadDialog(info.Url, info.Version, isDark, downloadService, packageVerifier))
+            using (var downloadDialog = new UpdateDownloadDialog(info.Url, info.Version, isDark, downloadService, packageVerifier, info.Sha256))
             {
                 downloadDialog.ShowDialog(parentForm);
             }

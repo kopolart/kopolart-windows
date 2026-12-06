@@ -67,14 +67,37 @@ namespace Kopolart.Windows.Infrastructure.Security
                 }
 
 #pragma warning disable SYSLIB0057
-                using var cert = X509Certificate2.CreateFromSignedFile(filePath);
+                using var baseCert = X509Certificate.CreateFromSignedFile(filePath);
+                using var cert = new X509Certificate2(baseCert);
 #pragma warning restore SYSLIB0057
-                return cert.Subject.Contains("Microsoft", StringComparison.OrdinalIgnoreCase);
+                var simpleName = cert.GetNameInfo(X509NameType.SimpleName, false);
+                return !string.IsNullOrWhiteSpace(simpleName) &&
+                       simpleName.Contains("Microsoft Corporation", StringComparison.OrdinalIgnoreCase);
             }
             catch (Exception ex)
             {
                 Debug.WriteLine($"Authenticode verification failed for '{filePath}': {ex}");
                 return false;
+            }
+        }
+
+        /// <summary>
+        /// Returns the signing certificate's SHA-1 thumbprint if the file carries a readable certificate,
+        /// or null if unsigned/unreadable.
+        /// </summary>
+        public static string? GetSignerThumbprint(string filePath)
+        {
+            try
+            {
+#pragma warning disable SYSLIB0057
+                using var baseCert = X509Certificate.CreateFromSignedFile(filePath);
+                using var cert = new X509Certificate2(baseCert);
+#pragma warning restore SYSLIB0057
+                return cert.Thumbprint;
+            }
+            catch
+            {
+                return null;
             }
         }
 

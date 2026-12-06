@@ -23,6 +23,7 @@ namespace Kopolart.Windows.UI.Helpers
         private readonly Func<NavigationLoadingOverlay?> _navOverlayProvider;
         private readonly Func<AppNavigationBar?> _navBarProvider;
         private readonly Func<DashboardView?>? _dashboardViewProvider;
+        private readonly Func<DownloadTrayBar?>? _downloadTrayBarProvider;
 
         private bool _isDarkMode;
 
@@ -36,7 +37,8 @@ namespace Kopolart.Windows.UI.Helpers
             ISettingsManager settingsManager,
             Func<NavigationLoadingOverlay?> navOverlayProvider,
             Func<AppNavigationBar?> navBarProvider,
-            Func<DashboardView?>? dashboardViewProvider = null)
+            Func<DashboardView?>? dashboardViewProvider = null,
+            Func<DownloadTrayBar?>? downloadTrayBarProvider = null)
         {
             _form = form ?? throw new ArgumentNullException(nameof(form));
             _contentPanel = contentPanel ?? throw new ArgumentNullException(nameof(contentPanel));
@@ -46,6 +48,7 @@ namespace Kopolart.Windows.UI.Helpers
             _navOverlayProvider = navOverlayProvider ?? throw new ArgumentNullException(nameof(navOverlayProvider));
             _navBarProvider = navBarProvider ?? throw new ArgumentNullException(nameof(navBarProvider));
             _dashboardViewProvider = dashboardViewProvider;
+            _downloadTrayBarProvider = downloadTrayBarProvider;
 
             _isDarkMode = _settingsManager.GetIsDarkMode();
         }
@@ -73,6 +76,7 @@ namespace Kopolart.Windows.UI.Helpers
             _loaderView.ApplyDarkMode(isDark);
             _navBarProvider()?.ApplyDarkMode(isDark);
             _dashboardViewProvider?.Invoke()?.ApplyTheme(isDark);
+            _downloadTrayBarProvider?.Invoke()?.ApplyDarkMode(isDark);
 
             if (_webViewController.WebView != null)
             {

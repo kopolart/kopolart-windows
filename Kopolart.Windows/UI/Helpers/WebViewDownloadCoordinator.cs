@@ -22,6 +22,8 @@ namespace Kopolart.Windows.UI.Helpers
         private readonly UsageTrackerService _usageTracker;
         private readonly Func<TrayIconManager?> _trayIconManagerProvider;
         private readonly Func<bool> _isDarkModeProvider;
+        private readonly IDownloadService? _downloadService;
+        private readonly Action<CoreWebView2DownloadOperation, string>? _onTrackDownload;
 
         private bool _isShowingSaveDialog;
         private string? _lastDownloadUri;
@@ -32,13 +34,90 @@ namespace Kopolart.Windows.UI.Helpers
             ISettingsManager settingsManager,
             UsageTrackerService usageTracker,
             Func<TrayIconManager?> trayIconManagerProvider,
-            Func<bool> isDarkModeProvider)
+            Func<bool> isDarkModeProvider,
+            IDownloadService? downloadService = null,
+            Action<CoreWebView2DownloadOperation, string>? onTrackDownload = null)
         {
             _ownerForm = ownerForm ?? throw new ArgumentNullException(nameof(ownerForm));
             _settingsManager = settingsManager ?? throw new ArgumentNullException(nameof(settingsManager));
             _usageTracker = usageTracker ?? throw new ArgumentNullException(nameof(usageTracker));
             _trayIconManagerProvider = trayIconManagerProvider ?? throw new ArgumentNullException(nameof(trayIconManagerProvider));
             _isDarkModeProvider = isDarkModeProvider ?? throw new ArgumentNullException(nameof(isDarkModeProvider));
+            _downloadService = downloadService;
+            _onTrackDownload = onTrackDownload;
+        }
+
+        /// <summary>
+        /// Downloads a file directly from a URL (e.g., "Download Again" from Downloads history)
+        /// without navigating WebView2, so images/media are saved rather than displayed full-size.
+        /// </summary>
+        public void DownloadFromUrl(string url)
+        {
+            if (string.IsNullOrWhiteSpace(url) ||
+                !Uri.TryCreate(url, UriKind.Absolute, out var uri) ||
+                (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+            {
+                return;
+            }
+
+            if (_downloadService == null)
+            {
+                return;
+            }
+
+            string defaultFileName = Path.GetFileName(Uri.UnescapeDataString(uri.AbsolutePath));
+            if (string.IsNullOrWhiteSpace(defaultFileName))
+            {
+                defaultFileName = "download";
+            }
+
+            if (_settingsManager.GetAutoSaveDownloadsWithoutPrompt())
+            {
+                string targetPath = ResolveUniqueAutoSavePath(defaultFileName);
+                var progressForm = new DownloadProgressDialog(
+                    url,
+                    targetPath,
+                    _downloadService,
+                    bytes => RecordCompletedDownload(targetPath, url, bytes),
+                    _isDarkModeProvider());
+                progressForm.Show(_ownerForm);
+                return;
+            }
+
+            if (_isShowingSaveDialog)
+            {
+                return;
+            }
+
+            _isShowingSaveDialog = true;
+            try
+            {
+                using var saveFileDialog = new SaveFileDialog
+                {
+                    FileName = defaultFileName,
+                    Filter = "All Files (*.*)|*.*"
+                };
+
+                if (saveFileDialog.ShowDialog(_ownerForm) == DialogResult.OK)
+                {
+                    string targetPath = saveFileDialog.FileName;
+                    var progressForm = new DownloadProgressDialog(
+                        url,
+                        targetPath,
+                        _downloadService,
+                        bytes => RecordCompletedDownload(targetPath, url, bytes),
+                        _isDarkModeProvider());
+                    progressForm.Show(_ownerForm);
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[WebViewDownloadCoordinator] DownloadFromUrl failed: {ex.Message}");
+            }
+            finally
+            {
+                _isShowingSaveDialog = false;
+            }
         }
 
         public void HandleDownloadStarting(CoreWebView2DownloadStartingEventArgs e)
@@ -55,6 +134,30 @@ namespace Kopolart.Windows.UI.Helpers
             {
                 Debug.WriteLine($"[WebViewDownloadCoordinator] Suppressed duplicate download event for: {currentUri}");
                 e.Cancel = true;
+                return;
+            }
+
+            // Auto-save mode: resolve a collision-free path immediately without opening SaveFileDialog,
+            // so concurrent batch downloads never block or drop each other.
+            if (_settingsManager.GetAutoSaveDownloadsWithoutPrompt())
+            {
+                _lastDownloadUri = currentUri;
+                _lastDownloadTimeUtc = now;
+
+                string defaultFileName = Path.GetFileName(e.ResultFilePath);
+                if (string.IsNullOrWhiteSpace(defaultFileName))
+                {
+                    defaultFileName = "download";
+                }
+
+                string targetPath = ResolveUniqueAutoSavePath(defaultFileName);
+                e.ResultFilePath = targetPath;
+
+                var downloadOp = e.DownloadOperation;
+                if (downloadOp != null)
+                {
+                    WireDownloadOperation(downloadOp, targetPath);
+                }
                 return;
             }
 
@@ -89,55 +192,13 @@ namespace Kopolart.Windows.UI.Helpers
 
                     if (saveFileDialog.ShowDialog(_ownerForm) == DialogResult.OK)
                     {
-                        e.ResultFilePath = saveFileDialog.FileName;
+                        string targetPath = saveFileDialog.FileName;
+                        e.ResultFilePath = targetPath;
 
                         var downloadOp = e.DownloadOperation;
                         if (downloadOp != null)
                         {
-                            downloadOp.StateChanged += (s, args) =>
-                            {
-                                if (downloadOp.State == CoreWebView2DownloadState.Completed)
-                                {
-                                    try
-                                    {
-                                        long size = downloadOp.TotalBytesToReceive.HasValue
-                                            ? (long)downloadOp.TotalBytesToReceive.Value
-                                            : (File.Exists(saveFileDialog.FileName) ? new FileInfo(saveFileDialog.FileName).Length : 0L);
-                                        if (size > 0)
-                                        {
-                                            _usageTracker.TrackInternetBytes(size);
-                                        }
-
-                                        var item = new DownloadedItem
-                                        {
-                                            FileName = Path.GetFileName(saveFileDialog.FileName),
-                                            FilePath = saveFileDialog.FileName,
-                                            Url = downloadOp.Uri ?? "",
-                                            FileSizeBytes = size,
-                                            DownloadedAt = DateTime.Now,
-                                            Category = DownloadedItem.DetermineCategory(downloadOp.Uri, Path.GetFileName(saveFileDialog.FileName))
-                                        };
-                                        _settingsManager.AddDownloadedItem(item);
-                                    }
-                                    catch (Exception ex)
-                                    {
-                                        Debug.WriteLine($"Failed to record completed download: {ex.Message}");
-                                    }
-
-                                    var trayIcon = _trayIconManagerProvider();
-                                    if (_ownerForm.InvokeRequired)
-                                    {
-                                        _ownerForm.BeginInvoke(new Action(() => trayIcon?.ShowDownloadComplete(saveFileDialog.FileName)));
-                                    }
-                                    else
-                                    {
-                                        trayIcon?.ShowDownloadComplete(saveFileDialog.FileName);
-                                    }
-                                }
-                            };
-
-                            var progressForm = new DownloadProgressDialog(downloadOp, _isDarkModeProvider());
-                            progressForm.Show(_ownerForm);
+                            WireDownloadOperation(downloadOp, targetPath);
                         }
                     }
                     else
@@ -158,6 +219,112 @@ namespace Kopolart.Windows.UI.Helpers
                     deferral.Complete();
                 }
             }));
+        }
+
+        private void WireDownloadOperation(CoreWebView2DownloadOperation downloadOp, string targetPath)
+        {
+            downloadOp.StateChanged += (s, args) =>
+            {
+                if (downloadOp.State == CoreWebView2DownloadState.Completed)
+                {
+                    long? knownSize = downloadOp.TotalBytesToReceive.HasValue
+                        ? (long)downloadOp.TotalBytesToReceive.Value
+                        : null;
+                    RecordCompletedDownload(targetPath, downloadOp.Uri ?? "", knownSize);
+                }
+            };
+
+            if (_onTrackDownload != null)
+            {
+                _onTrackDownload(downloadOp, targetPath);
+            }
+            else
+            {
+                var progressForm = new DownloadProgressDialog(downloadOp, _isDarkModeProvider());
+                progressForm.Show(_ownerForm);
+            }
+        }
+
+        private string ResolveUniqueAutoSavePath(string fileName)
+        {
+            string targetDir = _settingsManager.GetDefaultDownloadFolder();
+            if (string.IsNullOrWhiteSpace(targetDir) || !Directory.Exists(targetDir))
+            {
+                targetDir = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                    "Downloads");
+            }
+
+            try
+            {
+                Directory.CreateDirectory(targetDir);
+            }
+            catch
+            {
+                targetDir = Path.GetTempPath();
+            }
+
+            string sanitized = string.Concat(fileName.Split(Path.GetInvalidFileNameChars()));
+            if (string.IsNullOrWhiteSpace(sanitized))
+            {
+                sanitized = "download";
+            }
+
+            string candidate = Path.Combine(targetDir, sanitized);
+            if (!File.Exists(candidate))
+            {
+                return candidate;
+            }
+
+            string baseName = Path.GetFileNameWithoutExtension(sanitized);
+            string ext = Path.GetExtension(sanitized);
+            int counter = 1;
+            while (true)
+            {
+                candidate = Path.Combine(targetDir, $"{baseName} ({counter}){ext}");
+                if (!File.Exists(candidate))
+                {
+                    return candidate;
+                }
+                counter++;
+            }
+        }
+
+        private void RecordCompletedDownload(string filePath, string url, long? knownSize)
+        {
+            try
+            {
+                long size = knownSize ?? (File.Exists(filePath) ? new FileInfo(filePath).Length : 0L);
+                if (size > 0)
+                {
+                    _usageTracker.TrackInternetBytes(size);
+                }
+
+                var item = new DownloadedItem
+                {
+                    FileName = Path.GetFileName(filePath),
+                    FilePath = filePath,
+                    Url = url,
+                    FileSizeBytes = size,
+                    DownloadedAt = DateTime.Now,
+                    Category = DownloadedItem.DetermineCategory(url, Path.GetFileName(filePath))
+                };
+                _settingsManager.AddDownloadedItem(item);
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"Failed to record completed download: {ex.Message}");
+            }
+
+            var trayIcon = _trayIconManagerProvider();
+            if (_ownerForm.InvokeRequired)
+            {
+                _ownerForm.BeginInvoke(new Action(() => trayIcon?.ShowDownloadComplete(filePath)));
+            }
+            else
+            {
+                trayIcon?.ShowDownloadComplete(filePath);
+            }
         }
     }
 }

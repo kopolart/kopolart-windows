@@ -41,7 +41,7 @@ namespace Kopolart.Windows.Services
 
             _menuRestore = new ToolStripMenuItem(TextManager.GetString("TrayMenuRestore"), null, (s, e) => RestoreFromTray())
             {
-                Font = new Font("Segoe UI", 9F, FontStyle.Bold)
+                Font = FontManager.CreateFont(9F, FontStyle.Bold)
             };
             _menuCheckUpdates = new ToolStripMenuItem(TextManager.GetString("TrayMenuCheckUpdates"), null, (s, e) =>
             {

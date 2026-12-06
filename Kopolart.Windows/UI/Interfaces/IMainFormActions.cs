@@ -13,6 +13,7 @@ namespace Kopolart.Windows.UI.Interfaces
         void UpdateThemeState(bool isDark);
         void ShowDashboard();
         void ShowWebView(string? targetUrl = null);
+        void DownloadUrl(string url);
         bool IsDashboardVisible { get; }
     }
 }

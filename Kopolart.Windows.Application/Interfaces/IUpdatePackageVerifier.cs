@@ -6,8 +6,8 @@ namespace Kopolart.Windows.Application.Interfaces
     public interface IUpdatePackageVerifier
     {
         /// <summary>
-        /// Returns true when the file looks like a genuine, signed Kopolart build.
+        /// Returns true when the file passes integrity (optional SHA-256) and Authenticode/metadata checks.
         /// </summary>
-        bool ValidatePackage(string filePath);
+        bool ValidatePackage(string filePath, string? expectedSha256 = null);
     }
 }

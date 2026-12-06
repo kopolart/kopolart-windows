@@ -40,9 +40,11 @@ namespace Kopolart.Windows.UI.Helpers
                 // Verify the swap actually installed the expected version instead of
                 // blindly trusting the --updated flag (the old exe can relaunch if the swap failed).
                 var expectedVersionText = UpdateMarker.ReadAndClear();
+                var cleanProductVersion = Kopolart.Windows.Domain.Models.UpdateInfo.CleanVersionString(
+                    System.Windows.Forms.Application.ProductVersion);
                 bool updateVerified = true;
-                if (Version.TryParse(expectedVersionText, out var expectedVersion) &&
-                    Version.TryParse(System.Windows.Forms.Application.ProductVersion, out var actualVersion))
+                if (Kopolart.Windows.Domain.Models.UpdateInfo.TryNormalizeVersion(expectedVersionText, out var expectedVersion) &&
+                    Kopolart.Windows.Domain.Models.UpdateInfo.TryNormalizeVersion(cleanProductVersion, out var actualVersion))
                 {
                     updateVerified = actualVersion >= expectedVersion;
                 }
@@ -51,7 +53,7 @@ namespace Kopolart.Windows.UI.Helpers
                 {
                     _pendingUpdateSuccessMessage = string.Format(
                         TextManager.GetString("UpdateSuccessMessage"),
-                        System.Windows.Forms.Application.ProductVersion);
+                        cleanProductVersion);
                 }
                 else
                 {

@@ -203,7 +203,9 @@ namespace Kopolart.Windows.Application.Services
         public void TrackInternetBytes(long bytes)
         {
             if (bytes <= 0) return;
+            var todayKey = DateTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
             _settingsManager.AddInternetBytes(bytes);
+            _settingsManager.AddDailyInternetBytes(todayKey, bytes);
         }
 
         /// <summary>

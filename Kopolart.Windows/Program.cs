@@ -38,6 +38,14 @@ namespace Kopolart.Windows
                 return;
             }
 
+            // Headless scheduled run: rotate desktop wallpaper playlist and exit without UI.
+            if (args is { Length: > 0 } &&
+                Array.Exists(args, a => a.Equals(HeadlessWallpaperRotateRunner.CheckArgument, StringComparison.OrdinalIgnoreCase)))
+            {
+                HeadlessWallpaperRotateRunner.Run();
+                return;
+            }
+
             using var mutex = new Mutex(initiallyOwned: true, name: AppMutexName, createdNew: out bool createdNew);
 
             if (!createdNew)
@@ -68,6 +76,10 @@ namespace Kopolart.Windows
                 ServiceProvider.GetRequiredService<IBackgroundPostCheckScheduler>()
                     .Sync(settingsManager.GetNotifyNewContent());
 
+                // Keep the app-closed wallpaper rotation task synced with playlist settings.
+                ServiceProvider.GetRequiredService<IWallpaperRotationScheduler>()
+                    .Sync(settingsManager.GetWallpaperPlaylistSettings());
+
                 using var mainForm = ServiceProvider.GetRequiredService<Form1>();
                 System.Windows.Forms.Application.Run(mainForm);
             }
@@ -89,6 +101,16 @@ namespace Kopolart.Windows
                 PooledConnectionLifetime = TimeSpan.FromMinutes(2)
             });
 
+            services.AddHttpClient("DownloadClient", client =>
+            {
+                client.Timeout = Timeout.InfiniteTimeSpan;
+            })
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+            {
+                PooledConnectionLifetime = TimeSpan.FromMinutes(2),
+                ConnectTimeout = TimeSpan.FromSeconds(30)
+            });
+
             // Register infrastructure settings
             services.AddSingleton<ISettingsManager, AppSettingsManager>();
 
@@ -106,6 +128,9 @@ namespace Kopolart.Windows
             services.AddSingleton<IBackgroundPostCheckScheduler, WindowsBackgroundPostCheckService>();
             services.AddSingleton<ISearchSuggestionService, SearchSuggestionService>();
             services.AddSingleton<IWallpaperService, WindowsWallpaperService>();
+            services.AddSingleton<IWallpaperRotationScheduler, WindowsWallpaperRotationScheduler>();
+            services.AddSingleton<IWallpaperPlaylistService, WallpaperPlaylistService>();
+            services.AddSingleton<IQrCodeService, QrCodeService>();
 
             // Register forms/views
             services.AddTransient<Form1>();

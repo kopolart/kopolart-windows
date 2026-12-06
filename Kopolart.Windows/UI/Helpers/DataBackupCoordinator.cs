@@ -135,6 +135,12 @@ namespace Kopolart.Windows.UI.Helpers
                 // Sync Windows Registry auto-start
                 _settingsManager.SetAutoStartEnabled(_settingsManager.GetAutoStartEnabled());
 
+                // Sync Windows wallpaper rotation scheduler if registered
+                Program.ServiceProvider?.GetService(typeof(Application.Interfaces.IWallpaperRotationScheduler))
+                    ?.GetType().GetMethod("Sync")
+                    ?.Invoke(Program.ServiceProvider.GetService(typeof(Application.Interfaces.IWallpaperRotationScheduler)),
+                             new object[] { _settingsManager.GetWallpaperPlaylistSettings() });
+
                 _onBookmarksChanged?.Invoke();
 
                 CustomMessageBox.Show(

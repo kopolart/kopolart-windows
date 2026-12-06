@@ -117,6 +117,14 @@ namespace Kopolart.Windows.Application.Interfaces
         bool GetClearCacheOnExit();
         void SetClearCacheOnExit(bool enabled);
 
+        bool GetAutoSaveDownloadsWithoutPrompt();
+        void SetAutoSaveDownloadsWithoutPrompt(bool enabled);
+        string GetDefaultDownloadFolder();
+        void SetDefaultDownloadFolder(string folderPath);
+
+        WallpaperPlaylistSettings GetWallpaperPlaylistSettings();
+        void SetWallpaperPlaylistSettings(WallpaperPlaylistSettings playlist);
+
         bool GetNotifyNewContent();
         void SetNotifyNewContent(bool enabled);
         string GetLastNotifiedPostGuid();

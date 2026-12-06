@@ -18,6 +18,7 @@ namespace Kopolart.Windows.UI.Forms
     {
         private readonly ISettingsManager _settingsManager;
         private readonly IWallpaperService _wallpaperService;
+        private readonly IWallpaperPlaylistService? _playlistService;
         private readonly Action<string>? _onDownloadUrl;
         private Label lblTitle = null!;
         private Panel pnlHeroCard = null!;
@@ -33,18 +34,26 @@ namespace Kopolart.Windows.UI.Forms
         private Button btnSetWallpaper = null!;
         private ContextMenuStrip cmsDownloads = null!;
         private ToolStripMenuItem miSetWallpaper = null!;
+        private ToolStripMenuItem miAddToPlaylist = null!;
+        private Button btnWallpaperPlaylist = null!;
         private Label lblHistoryTitle = null!;
         private ComboBox cmbCategoryFilter = null!;
         private ListView lstDownloads = null!;
         private Button btnClear = null!;
         private Button btnClose = null!;
 
-        public DownloadsDialog(ISettingsManager settingsManager, bool isDark, IWallpaperService wallpaperService, Action<string>? onDownloadUrl = null)
+        public DownloadsDialog(
+            ISettingsManager settingsManager,
+            bool isDark,
+            IWallpaperService wallpaperService,
+            Action<string>? onDownloadUrl = null,
+            IWallpaperPlaylistService? playlistService = null)
             : base(isDark)
         {
             _settingsManager = settingsManager ?? throw new ArgumentNullException(nameof(settingsManager));
             _wallpaperService = wallpaperService ?? throw new ArgumentNullException(nameof(wallpaperService));
             _onDownloadUrl = onDownloadUrl;
+            _playlistService = playlistService;
 
             InitializeComponent();
             FontManager.ApplyCustomFont(this);
@@ -68,6 +77,8 @@ namespace Kopolart.Windows.UI.Forms
             btnSetWallpaper = new Button();
             cmsDownloads = new ContextMenuStrip();
             miSetWallpaper = new ToolStripMenuItem();
+            miAddToPlaylist = new ToolStripMenuItem();
+            btnWallpaperPlaylist = new Button();
 
             lblHistoryTitle = new Label();
             cmbCategoryFilter = new ComboBox();
@@ -171,8 +182,12 @@ namespace Kopolart.Windows.UI.Forms
             miSetWallpaper.Text = TextManager.GetString("DownloadsSetWallpaperMenu");
             miSetWallpaper.Click += (s, e) => SetWallpaperForSelected();
 
+            miAddToPlaylist.Text = TextManager.GetString("WallpaperPlaylistAddMenu");
+            miAddToPlaylist.Click += (s, e) => AddSelectedToPlaylist();
+
             cmsDownloads.Font = FontManager.CreateFont(9F, FontStyle.Regular);
             cmsDownloads.Items.Add(miSetWallpaper);
+            cmsDownloads.Items.Add(miAddToPlaylist);
             cmsDownloads.Opening += CmsDownloads_Opening;
             lstDownloads.ContextMenuStrip = cmsDownloads;
 
@@ -244,6 +259,24 @@ namespace Kopolart.Windows.UI.Forms
             btnClear.FlatAppearance.BorderSize = 1;
             btnClear.Font = FontManager.CreateFont(9F, FontStyle.Regular);
             btnClear.Click += BtnClear_Click;
+
+            btnWallpaperPlaylist.Text = TextManager.GetString("WallpaperPlaylistOpenButton");
+            btnWallpaperPlaylist.Size = new Size(145, 32);
+            btnWallpaperPlaylist.Anchor = AnchorStyles.Bottom | AnchorStyles.Right;
+            btnWallpaperPlaylist.Location = new Point(720 - 150 - 20 - 155, 532);
+            btnWallpaperPlaylist.Cursor = Cursors.Hand;
+            btnWallpaperPlaylist.FlatStyle = FlatStyle.Flat;
+            btnWallpaperPlaylist.FlatAppearance.BorderSize = 1;
+            btnWallpaperPlaylist.Font = FontManager.CreateFont(9F, FontStyle.Regular);
+            btnWallpaperPlaylist.Visible = _playlistService != null;
+            btnWallpaperPlaylist.Click += (s, e) =>
+            {
+                if (_playlistService == null) return;
+                using var playlistDialog = new WallpaperPlaylistDialog(_playlistService, _wallpaperService, IsDark);
+                playlistDialog.ShowDialog(this);
+            };
+
+            Controls.Add(btnWallpaperPlaylist);
 
             btnClose.Text = TextManager.GetString("Close");
             btnClose.Size = new Size(96, 32);
@@ -473,7 +506,25 @@ namespace Kopolart.Windows.UI.Forms
         private void CmsDownloads_Opening(object? sender, System.ComponentModel.CancelEventArgs e)
         {
             var item = GetSelectedDownload();
-            miSetWallpaper.Enabled = WallpaperEligibility.IsCandidate(item, item != null && File.Exists(item.FilePath));
+            bool canWallpaper = WallpaperEligibility.IsCandidate(item, item != null && File.Exists(item.FilePath));
+            miSetWallpaper.Enabled = canWallpaper;
+            miAddToPlaylist.Enabled = canWallpaper && _playlistService != null;
+        }
+
+        private void AddSelectedToPlaylist()
+        {
+            var item = GetSelectedDownload();
+            if (item == null || _playlistService == null || !WallpaperEligibility.IsCandidate(item, File.Exists(item.FilePath)))
+                return;
+
+            bool added = _playlistService.AddEntry(item.FileName, item.FilePath);
+            CustomMessageBox.Show(
+                this,
+                TextManager.GetString(added ? "WallpaperPlaylistAdded" : "WallpaperPlaylistAlreadyAdded"),
+                TextManager.GetString("WallpaperPlaylistTitle"),
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Information,
+                IsDark);
         }
 
         private void OpenSelectedDownload()
@@ -547,6 +598,9 @@ namespace Kopolart.Windows.UI.Forms
                 btnClear.BackColor = Color.Transparent;
                 btnClear.ForeColor = UIConstants.DarkMode.DangerColor;
                 btnClear.FlatAppearance.BorderColor = UIConstants.DarkMode.DangerColor;
+                btnWallpaperPlaylist.BackColor = Color.Transparent;
+                btnWallpaperPlaylist.ForeColor = UIConstants.DarkMode.ThemeColor;
+                btnWallpaperPlaylist.FlatAppearance.BorderColor = UIConstants.DarkMode.ThemeColor;
 
                 btnClose.BackColor = Color.FromArgb(60, 60, 60);
                 btnClose.ForeColor = UIConstants.DarkMode.MenuStripForeColor;
@@ -586,6 +640,9 @@ namespace Kopolart.Windows.UI.Forms
                 btnClear.BackColor = Color.Transparent;
                 btnClear.ForeColor = UIConstants.DangerColor;
                 btnClear.FlatAppearance.BorderColor = UIConstants.DangerColor;
+                btnWallpaperPlaylist.BackColor = Color.Transparent;
+                btnWallpaperPlaylist.ForeColor = Color.FromArgb(74, 59, 42);
+                btnWallpaperPlaylist.FlatAppearance.BorderColor = Color.FromArgb(180, 160, 140);
 
                 btnClose.BackColor = Color.FromArgb(220, 215, 205);
                 btnClose.ForeColor = Color.FromArgb(50, 50, 50);

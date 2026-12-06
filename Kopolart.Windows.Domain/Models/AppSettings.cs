@@ -54,5 +54,8 @@ namespace Kopolart.Windows.Domain.Models
         public bool RssBaselineInitialized { get; set; } = false;
         public string LastSelectedSearchCategory { get; set; } = "Posts";
         public List<string> RecentSearchQueries { get; set; } = new();
+        public bool AutoSaveDownloadsWithoutPrompt { get; set; } = false;
+        public string DefaultDownloadFolder { get; set; } = "";
+        public WallpaperPlaylistSettings WallpaperPlaylist { get; set; } = new();
     }
 }

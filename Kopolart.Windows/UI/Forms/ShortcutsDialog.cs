@@ -79,12 +79,10 @@ namespace Kopolart.Windows.UI.Forms
                 ("Ctrl + F", TextManager.GetString("ShortcutFind")),
                 ("Ctrl + D", TextManager.GetString("ShortcutBookmark")),
                 ("Ctrl + H", TextManager.GetString("ShortcutHistory")),
-                ("Ctrl + J", TextManager.GetString("MenuDownloads")),
                 ("Ctrl + R / F5", TextManager.GetString("ShortcutReload")),
                 ("Ctrl + Shift + R", TextManager.GetString("ShortcutHardReload")),
                 ("Alt + Left", TextManager.GetString("ShortcutBack")),
                 ("Alt + Right", TextManager.GetString("ShortcutForward")),
-                ("Alt + Home", TextManager.GetString("ShortcutDashboard")),
                 ("Escape (Esc)", TextManager.GetString("ShortcutCloseFind"))
             };
 

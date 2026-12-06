@@ -10,11 +10,15 @@ namespace Kopolart.Windows.Infrastructure.Services
 {
     public class DownloadService(IHttpClientFactory httpClientFactory) : IDownloadService
     {
-        private readonly HttpClient _httpClient = httpClientFactory?.CreateClient("DefaultClient")
-            ?? new HttpClient();
+        private static readonly TimeSpan InactivityTimeout = TimeSpan.FromSeconds(60);
+
+        private readonly HttpClient _httpClient = httpClientFactory?.CreateClient("DownloadClient")
+            ?? new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
 
         /// <summary>
         /// Streams the response directly to disk and reports progress when requested.
+        /// Uses an infinite overall timeout with a per-read inactivity timeout so slow
+        /// connections do not abort at 30s, and cleans up partial files on failure/cancel.
         /// </summary>
         public async Task DownloadFileAsync(
             string url,
@@ -22,33 +26,57 @@ namespace Kopolart.Windows.Infrastructure.Services
             IProgress<DownloadProgressReport>? progress = null,
             CancellationToken cancellationToken = default)
         {
-            using var response = await _httpClient.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-            response.EnsureSuccessStatusCode();
-
-            var totalBytes = response.Content.Headers.ContentLength;
-            await using var source = await response.Content.ReadAsStreamAsync(cancellationToken);
-            await using var file = new FileStream(outputPath, FileMode.Create, FileAccess.Write, FileShare.None);
-
-            if (progress == null)
+            try
             {
-                await source.CopyToAsync(file, cancellationToken);
-                return;
+                using var response = await _httpClient.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+                response.EnsureSuccessStatusCode();
+
+                var totalBytes = response.Content.Headers.ContentLength;
+                await using var source = await response.Content.ReadAsStreamAsync(cancellationToken);
+                await using var file = new FileStream(outputPath, FileMode.Create, FileAccess.Write, FileShare.None);
+
+                var buffer = new byte[81920]; // 80 KB buffer for efficient I/O
+                long totalRead = 0;
+
+                while (true)
+                {
+                    using var inactivityCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                    inactivityCts.CancelAfter(InactivityTimeout);
+
+                    int read = await source.ReadAsync(buffer, inactivityCts.Token);
+                    if (read <= 0)
+                    {
+                        break;
+                    }
+
+                    await file.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+                    totalRead += read;
+
+                    if (progress != null)
+                    {
+                        int percent = totalBytes.HasValue && totalBytes.Value > 0
+                            ? Math.Clamp((int)((double)totalRead / totalBytes.Value * 100), 0, 100)
+                            : 0;
+
+                        progress.Report(new DownloadProgressReport(totalRead, totalBytes, percent));
+                    }
+                }
             }
-
-            var buffer = new byte[81920]; // 80 KB buffer for efficient I/O
-            long totalRead = 0;
-            int read;
-
-            while ((read = await source.ReadAsync(buffer, cancellationToken)) > 0)
+            catch
             {
-                await file.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
-                totalRead += read;
+                try
+                {
+                    if (File.Exists(outputPath))
+                    {
+                        File.Delete(outputPath);
+                    }
+                }
+                catch
+                {
+                    // Best-effort cleanup of partial file
+                }
 
-                int percent = totalBytes.HasValue && totalBytes.Value > 0
-                    ? Math.Clamp((int)((double)totalRead / totalBytes.Value * 100), 0, 100)
-                    : 0;
-
-                progress.Report(new DownloadProgressReport(totalRead, totalBytes, percent));
+                throw;
             }
         }
     }

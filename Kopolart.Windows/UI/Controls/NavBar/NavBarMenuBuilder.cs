@@ -86,11 +86,35 @@ namespace Kopolart.Windows.UI.Controls.NavBar
 
             var downloadsItem = new ToolStripMenuItem(TextManager.GetString("MenuDownloads"))
             {
-                Name = "downloadsToolStripMenuItem",
-                ShortcutKeys = Keys.Control | Keys.J,
-                ShortcutKeyDisplayString = "Ctrl+J"
+                Name = "downloadsToolStripMenuItem"
             };
             downloadsItem.Click += (s, e) => openDownloadsDialog();
+
+            var qrTransferItem = new ToolStripMenuItem(TextManager.GetString("MenuQrTransfer"))
+            {
+                Name = "qrTransferToolStripMenuItem"
+            };
+            qrTransferItem.Click += (s, e) =>
+            {
+                var qrService = Program.ServiceProvider?.GetService(typeof(IQrCodeService)) as IQrCodeService;
+                if (qrService == null) return;
+
+                string? rawUrl = parentForm.IsDashboardVisible
+                    ? Kopolart.Windows.Domain.Constants.AppConstants.Urls.MainUrl
+                    : (webViewController.WebView?.Source?.AbsoluteUri ?? Kopolart.Windows.Domain.Constants.AppConstants.Urls.MainUrl);
+
+                if (!qrService.IsValidKopolArtTransferUrl(rawUrl, out string currentUrl))
+                {
+                    currentUrl = Kopolart.Windows.Domain.Constants.AppConstants.Urls.MainUrl;
+                }
+
+                using var dialog = new QrTransferDialog(
+                    qrService,
+                    currentUrl,
+                    isDarkModeProvider(),
+                    url => parentForm.ShowWebView(url));
+                dialog.ShowDialog(parentForm.AsForm);
+            };
 
             var settingsItem = new ToolStripMenuItem(TextManager.GetString("MenuSettings")) { Name = "settingsToolStripMenuItem" };
             settingsItem.Click += (s, e) =>
@@ -139,6 +163,7 @@ namespace Kopolart.Windows.UI.Controls.NavBar
                 searchItem,
                 historyItem,
                 downloadsItem,
+                qrTransferItem,
                 new ToolStripSeparator(),
                 settingsItem,
                 dailyUsageItem,
@@ -237,7 +262,8 @@ namespace Kopolart.Windows.UI.Controls.NavBar
             var aboutItem = new ToolStripMenuItem(TextManager.GetString("MenuAbout")) { Name = "aboutToolStripMenuItem" };
             aboutItem.Click += (s, e) =>
             {
-                var version = System.Windows.Forms.Application.ProductVersion;
+                var version = Kopolart.Windows.Domain.Models.UpdateInfo.CleanVersionString(
+                    System.Windows.Forms.Application.ProductVersion);
                 string format = TextManager.GetString("AboutText");
                 string aboutText = string.Format(format, version);
                 string aboutTitle = TextManager.GetString("MenuAbout");

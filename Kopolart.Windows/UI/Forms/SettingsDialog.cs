@@ -32,6 +32,12 @@ namespace Kopolart.Windows.UI.Forms
         private CheckBox chkRestoreLastVisitedPage = null!;
         private CheckBox chkKeepDesktopShortcut = null!;
         private CheckBox chkNotifyNewContent = null!;
+        private CheckBox chkAutoSaveDownloads = null!;
+        private Label lblDownloadFolderTitle = null!;
+        private Label lblDownloadFolderPath = null!;
+        private Button btnChooseDownloadFolder = null!;
+        private Button btnResetDownloadFolder = null!;
+        private string _selectedDownloadFolder = "";
         private CheckBox chkDisableGpu = null!;
         private Label lblLayoutMode = null!;
         private ComboBox cmbLayoutMode = null!;
@@ -102,6 +108,11 @@ namespace Kopolart.Windows.UI.Forms
             chkRestoreLastVisitedPage = new CheckBox();
             chkKeepDesktopShortcut = new CheckBox();
             chkNotifyNewContent = new CheckBox();
+            chkAutoSaveDownloads = new CheckBox();
+            lblDownloadFolderTitle = new Label();
+            lblDownloadFolderPath = new Label();
+            btnChooseDownloadFolder = new Button();
+            btnResetDownloadFolder = new Button();
             chkDisableGpu = new CheckBox();
             lblLayoutMode = new Label();
             cmbLayoutMode = new ComboBox();
@@ -123,8 +134,8 @@ namespace Kopolart.Windows.UI.Forms
 
             AutoScaleDimensions = new SizeF(7F, 15F);
             AutoScaleMode = AutoScaleMode.Font;
-            ClientSize = new Size(710, 620);
-            MinimumSize = new Size(710, 620);
+            ClientSize = new Size(710, 680);
+            MinimumSize = new Size(710, 680);
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;
@@ -141,16 +152,16 @@ namespace Kopolart.Windows.UI.Forms
             grpGeneral.Text = TextManager.GetString("SettingsTabGeneral");
             grpGeneral.Font = FontManager.CreateFont(9.5F, FontStyle.Bold);
             grpGeneral.Location = new Point(20, 50);
-            grpGeneral.Size = new Size(670, 155);
+            grpGeneral.Size = new Size(670, 220);
 
             grpAppearance.Text = TextManager.GetString("SettingsTabAppearance");
             grpAppearance.Font = FontManager.CreateFont(9.5F, FontStyle.Bold);
-            grpAppearance.Location = new Point(20, 215);
+            grpAppearance.Location = new Point(20, 280);
             grpAppearance.Size = new Size(670, 95);
 
             grpCache.Text = TextManager.GetString("SettingsDataCache");
             grpCache.Font = FontManager.CreateFont(9.5F, FontStyle.Bold);
-            grpCache.Location = new Point(20, 320);
+            grpCache.Location = new Point(20, 385);
             grpCache.Size = new Size(670, 215);
 
             // Group 1: General (Right Column: X=345, Width=310 | Left Column: X=15, Width=315)
@@ -218,6 +229,51 @@ namespace Kopolart.Windows.UI.Forms
             chkNotifyNewContent.TextAlign = ContentAlignment.MiddleRight;
             chkNotifyNewContent.AutoSize = false;
 
+            chkAutoSaveDownloads.Text = TextManager.GetString("SettingsAutoSaveDownloads");
+            chkAutoSaveDownloads.Font = FontManager.CreateFont(9F, FontStyle.Regular);
+            chkAutoSaveDownloads.Location = new Point(15, 146);
+            chkAutoSaveDownloads.Size = new Size(640, 26);
+            chkAutoSaveDownloads.CheckAlign = ContentAlignment.MiddleRight;
+            chkAutoSaveDownloads.TextAlign = ContentAlignment.MiddleRight;
+            chkAutoSaveDownloads.AutoSize = false;
+
+            lblDownloadFolderTitle.Text = TextManager.GetString("SettingsDownloadFolderLabel");
+            lblDownloadFolderTitle.Font = FontManager.CreateFont(8.5F, FontStyle.Bold);
+            lblDownloadFolderTitle.Location = new Point(505, 178);
+            lblDownloadFolderTitle.Size = new Size(150, 28);
+            lblDownloadFolderTitle.TextAlign = ContentAlignment.MiddleRight;
+            lblDownloadFolderTitle.AutoSize = false;
+
+            lblDownloadFolderPath.Font = FontManager.CreateFont(8.5F, FontStyle.Regular);
+            lblDownloadFolderPath.Location = new Point(205, 178);
+            lblDownloadFolderPath.Size = new Size(295, 28);
+            lblDownloadFolderPath.RightToLeft = RightToLeft.No;
+            lblDownloadFolderPath.TextAlign = ContentAlignment.MiddleRight;
+            lblDownloadFolderPath.AutoEllipsis = true;
+            lblDownloadFolderPath.AutoSize = false;
+
+            btnChooseDownloadFolder.Text = TextManager.GetString("SettingsChooseFolder");
+            btnChooseDownloadFolder.Size = new Size(100, 28);
+            btnChooseDownloadFolder.Location = new Point(98, 178);
+            btnChooseDownloadFolder.Cursor = Cursors.Hand;
+            btnChooseDownloadFolder.FlatStyle = FlatStyle.Flat;
+            btnChooseDownloadFolder.FlatAppearance.BorderSize = 1;
+            btnChooseDownloadFolder.Font = FontManager.CreateFont(8.5F, FontStyle.Regular);
+            btnChooseDownloadFolder.Click += BtnChooseDownloadFolder_Click;
+
+            btnResetDownloadFolder.Text = TextManager.GetString("SettingsResetFolder");
+            btnResetDownloadFolder.Size = new Size(77, 28);
+            btnResetDownloadFolder.Location = new Point(15, 178);
+            btnResetDownloadFolder.Cursor = Cursors.Hand;
+            btnResetDownloadFolder.FlatStyle = FlatStyle.Flat;
+            btnResetDownloadFolder.FlatAppearance.BorderSize = 1;
+            btnResetDownloadFolder.Font = FontManager.CreateFont(8.5F, FontStyle.Regular);
+            btnResetDownloadFolder.Click += (s, e) =>
+            {
+                _selectedDownloadFolder = "";
+                UpdateDownloadFolderDisplay();
+            };
+
             grpGeneral.Controls.Add(chkStartMaximized);
             grpGeneral.Controls.Add(chkOpenDashboardAtStartup);
             grpGeneral.Controls.Add(chkAutoStart);
@@ -226,6 +282,11 @@ namespace Kopolart.Windows.UI.Forms
             grpGeneral.Controls.Add(chkRestoreLastVisitedPage);
             grpGeneral.Controls.Add(chkKeepDesktopShortcut);
             grpGeneral.Controls.Add(chkNotifyNewContent);
+            grpGeneral.Controls.Add(chkAutoSaveDownloads);
+            grpGeneral.Controls.Add(lblDownloadFolderTitle);
+            grpGeneral.Controls.Add(lblDownloadFolderPath);
+            grpGeneral.Controls.Add(btnChooseDownloadFolder);
+            grpGeneral.Controls.Add(btnResetDownloadFolder);
 
             // Group 2: Appearance
             chkShowNavLoading.Text = TextManager.GetString("SettingsShowNavLoading");
@@ -362,7 +423,7 @@ namespace Kopolart.Windows.UI.Forms
 
             btnRevert.Text = TextManager.GetString("SettingsRevert");
             btnRevert.Size = new Size(325, 38);
-            btnRevert.Location = new Point(365, 555);
+            btnRevert.Location = new Point(365, 618);
             btnRevert.Cursor = Cursors.Hand;
             btnRevert.FlatStyle = FlatStyle.Flat;
             btnRevert.FlatAppearance.BorderSize = 1;
@@ -371,7 +432,7 @@ namespace Kopolart.Windows.UI.Forms
 
             btnClose.Text = TextManager.GetString("SaveAndClose");
             btnClose.Size = new Size(325, 38);
-            btnClose.Location = new Point(20, 555);
+            btnClose.Location = new Point(20, 618);
             btnClose.Cursor = Cursors.Hand;
             btnClose.FlatStyle = FlatStyle.Flat;
             btnClose.FlatAppearance.BorderSize = 0;
@@ -404,6 +465,9 @@ namespace Kopolart.Windows.UI.Forms
             chkRestoreLastVisitedPage.Checked = _settingsManager.GetRestoreLastVisitedPage();
             chkKeepDesktopShortcut.Checked = _settingsManager.GetKeepDesktopShortcut();
             chkNotifyNewContent.Checked = _settingsManager.GetNotifyNewContent();
+            chkAutoSaveDownloads.Checked = _settingsManager.GetAutoSaveDownloadsWithoutPrompt();
+            _selectedDownloadFolder = _settingsManager.GetDefaultDownloadFolder();
+            UpdateDownloadFolderDisplay();
             chkDisableGpu.Checked = _settingsManager.GetDisableGpuAcceleration();
 
             var mode = _settingsManager.GetLayoutMode();
@@ -415,6 +479,35 @@ namespace Kopolart.Windows.UI.Forms
             };
 
             UpdateCacheSizeDisplay();
+        }
+
+        private void UpdateDownloadFolderDisplay()
+        {
+            lblDownloadFolderPath.Text = string.IsNullOrWhiteSpace(_selectedDownloadFolder)
+                ? TextManager.GetString("SettingsDownloadFolderDefault")
+                : _selectedDownloadFolder;
+            btnResetDownloadFolder.Enabled = !string.IsNullOrWhiteSpace(_selectedDownloadFolder);
+        }
+
+        private void BtnChooseDownloadFolder_Click(object? sender, EventArgs e)
+        {
+            using var dialog = new FolderBrowserDialog
+            {
+                Description = TextManager.GetString("SettingsDownloadFolderLabel"),
+                UseDescriptionForTitle = true,
+                ShowNewFolderButton = true
+            };
+
+            if (!string.IsNullOrWhiteSpace(_selectedDownloadFolder) && System.IO.Directory.Exists(_selectedDownloadFolder))
+            {
+                dialog.InitialDirectory = _selectedDownloadFolder;
+            }
+
+            if (dialog.ShowDialog(this) == DialogResult.OK && !string.IsNullOrWhiteSpace(dialog.SelectedPath))
+            {
+                _selectedDownloadFolder = dialog.SelectedPath;
+                UpdateDownloadFolderDisplay();
+            }
         }
 
         private void UpdateCacheSizeDisplay()
@@ -473,6 +566,14 @@ namespace Kopolart.Windows.UI.Forms
             btnImportData.BackColor = Color.Transparent;
             btnImportData.ForeColor = Color.FromArgb(120, 95, 68);
             btnImportData.FlatAppearance.BorderColor = Color.FromArgb(180, 160, 140);
+
+            btnChooseDownloadFolder.BackColor = Color.Transparent;
+            btnChooseDownloadFolder.ForeColor = Color.FromArgb(120, 95, 68);
+            btnChooseDownloadFolder.FlatAppearance.BorderColor = Color.FromArgb(180, 160, 140);
+
+            btnResetDownloadFolder.BackColor = Color.Transparent;
+            btnResetDownloadFolder.ForeColor = Color.FromArgb(120, 95, 68);
+            btnResetDownloadFolder.FlatAppearance.BorderColor = Color.FromArgb(180, 160, 140);
         }
 
         protected override void ApplyThemeColors(bool isDark)
@@ -494,6 +595,13 @@ namespace Kopolart.Windows.UI.Forms
                 chkRestoreLastVisitedPage.ForeColor = UIConstants.DarkMode.MenuStripForeColor;
                 chkKeepDesktopShortcut.ForeColor = UIConstants.DarkMode.MenuStripForeColor;
                 chkNotifyNewContent.ForeColor = UIConstants.DarkMode.MenuStripForeColor;
+                chkAutoSaveDownloads.ForeColor = UIConstants.DarkMode.MenuStripForeColor;
+                lblDownloadFolderTitle.ForeColor = UIConstants.DarkMode.MenuStripForeColor;
+                lblDownloadFolderPath.ForeColor = Color.FromArgb(180, 180, 180);
+                btnChooseDownloadFolder.ForeColor = UIConstants.DarkMode.ThemeColor;
+                btnChooseDownloadFolder.FlatAppearance.BorderColor = Color.FromArgb(100, 100, 100);
+                btnResetDownloadFolder.ForeColor = UIConstants.DarkMode.ThemeColor;
+                btnResetDownloadFolder.FlatAppearance.BorderColor = Color.FromArgb(100, 100, 100);
                 chkDisableGpu.ForeColor = UIConstants.DarkMode.MenuStripForeColor;
                 lblLayoutMode.ForeColor = UIConstants.DarkMode.ThemeColor;
                 cmbLayoutMode.BackColor = UIConstants.DarkMode.CardBackgroundDark;
@@ -535,6 +643,9 @@ namespace Kopolart.Windows.UI.Forms
                 chkRestoreLastVisitedPage.ForeColor = Color.FromArgb(30, 30, 30);
                 chkKeepDesktopShortcut.ForeColor = Color.FromArgb(30, 30, 30);
                 chkNotifyNewContent.ForeColor = Color.FromArgb(30, 30, 30);
+                chkAutoSaveDownloads.ForeColor = Color.FromArgb(30, 30, 30);
+                lblDownloadFolderTitle.ForeColor = Color.FromArgb(30, 30, 30);
+                lblDownloadFolderPath.ForeColor = Color.FromArgb(100, 100, 100);
                 chkDisableGpu.ForeColor = Color.FromArgb(30, 30, 30);
                 lblLayoutMode.ForeColor = Color.FromArgb(74, 59, 42);
                 cmbLayoutMode.BackColor = Color.White;
@@ -684,6 +795,9 @@ namespace Kopolart.Windows.UI.Forms
             chkRestoreLastVisitedPage.Checked = false;
             chkKeepDesktopShortcut.Checked = true;
             chkNotifyNewContent.Checked = true;
+            chkAutoSaveDownloads.Checked = false;
+            _selectedDownloadFolder = "";
+            UpdateDownloadFolderDisplay();
             chkDisableGpu.Checked = false;
             cmbLayoutMode.SelectedIndex = 0;
         }
@@ -714,6 +828,8 @@ namespace Kopolart.Windows.UI.Forms
                 _settingsManager.SetRestoreLastVisitedPage(chkRestoreLastVisitedPage.Checked);
                 _settingsManager.SetKeepDesktopShortcut(chkKeepDesktopShortcut.Checked);
                 _settingsManager.SetNotifyNewContent(chkNotifyNewContent.Checked);
+                _settingsManager.SetAutoSaveDownloadsWithoutPrompt(chkAutoSaveDownloads.Checked);
+                _settingsManager.SetDefaultDownloadFolder(_selectedDownloadFolder);
                 _settingsManager.SetDisableGpuAcceleration(chkDisableGpu.Checked);
 
                 var selectedLayout = cmbLayoutMode.SelectedIndex switch

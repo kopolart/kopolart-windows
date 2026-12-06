@@ -1,11 +1,16 @@
 ﻿using Kopolart.Windows.Domain.Constants;
 using Kopolart.Windows.Domain.Helpers;
 using Kopolart.Windows.Domain.Models;
+using Kopolart.Windows.UI.Helpers;
 using Microsoft.Toolkit.Uwp.Notifications;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
+using System.Net.Http;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace Kopolart.Windows.Services
@@ -18,10 +23,13 @@ namespace Kopolart.Windows.Services
     {
         /// <summary>How many post titles are listed inside a digest notification.</summary>
         private const int MaxDigestLines = 4;
-
-        private const string OpenInAppText = "مشاهده در برنامه";
-        private const string OpenInBrowserText = "مشاهده در سایت";
         private const int MaxDescriptionLength = 120;
+        private const int MaxThumbnailBytes = 2 * 1024 * 1024;
+
+        private static readonly HttpClient ThumbnailHttpClient = new()
+        {
+            Timeout = TimeSpan.FromSeconds(5)
+        };
 
         /// <summary>
         /// Formats the notification text for the given posts (newest first). Safe to call without
@@ -44,7 +52,7 @@ namespace Kopolart.Windows.Services
 
         /// <summary>
         /// Shows the digest toast. <paramref name="appIsRunning"/> controls how the toast is opened:
-        /// inside the app when it is alive, otherwise through the default browser.
+        /// inside the app when it is alive, otherwise through the default browser via protocol activation.
         /// Returns false when the toast API is unavailable (caller may fall back to a tray balloon).
         /// </summary>
         public bool ShowDigest(IReadOnlyList<RssFeedItem> posts, bool appIsRunning)
@@ -59,21 +67,34 @@ namespace Kopolart.Windows.Services
             try
             {
                 var builder = new ToastContentBuilder()
-                    .AddArgument("action", "open_post")
-                    .AddArgument("url", content.PrimaryUrl)
                     .AddText(content.Title)
                     .AddText(content.Body);
 
-                string? imageUrl = posts.Select(p => p.ImageUrl).FirstOrDefault(u => !string.IsNullOrWhiteSpace(u));
-                if (!string.IsNullOrWhiteSpace(imageUrl) && Uri.TryCreate(imageUrl, UriKind.Absolute, out var imageUri))
+                if (appIsRunning)
                 {
-                    try
+                    builder
+                        .AddArgument("action", "open_post")
+                        .AddArgument("url", content.PrimaryUrl);
+                }
+                else if (Uri.TryCreate(content.PrimaryUrl, UriKind.Absolute, out var primaryUri))
+                {
+                    builder.SetProtocolActivation(primaryUri);
+                }
+
+                string? imageUrl = posts.Select(p => p.ImageUrl).FirstOrDefault(u => !string.IsNullOrWhiteSpace(u));
+                if (!string.IsNullOrWhiteSpace(imageUrl))
+                {
+                    var localLogoUri = TryDownloadToastThumbnail(imageUrl);
+                    if (localLogoUri != null)
                     {
-                        builder.AddAppLogoOverride(imageUri, ToastGenericAppLogoCrop.Circle);
-                    }
-                    catch (Exception ex)
-                    {
-                        Debug.WriteLine($"[PostNotificationService] Logo override skipped: {ex.Message}");
+                        try
+                        {
+                            builder.AddAppLogoOverride(localLogoUri, ToastGenericAppLogoCrop.Circle);
+                        }
+                        catch (Exception ex)
+                        {
+                            Debug.WriteLine($"[PostNotificationService] Logo override skipped: {ex.Message}");
+                        }
                     }
                 }
 
@@ -96,6 +117,79 @@ namespace Kopolart.Windows.Services
             return ShowDigest(BuildTestPosts(), appIsRunning);
         }
 
+        private static Uri? TryDownloadToastThumbnail(string imageUrl)
+        {
+            if (!Uri.TryCreate(imageUrl, UriKind.Absolute, out var uri))
+                return null;
+
+            if (uri.IsFile && File.Exists(uri.LocalPath))
+                return uri;
+
+            if (!string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+            {
+                return null;
+            }
+
+            try
+            {
+                string tempDir = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    AppConstants.Paths.AppDataFolderName,
+                    "Temp");
+                Directory.CreateDirectory(tempDir);
+
+                PruneOldThumbnails(tempDir);
+
+                byte[] urlHash = SHA256.HashData(Encoding.UTF8.GetBytes(imageUrl));
+                string shortHash = Convert.ToHexString(urlHash)[..8].ToLowerInvariant();
+                string localPath = Path.Combine(tempDir, $"toast_thumb_{shortHash}.jpg");
+
+                if (File.Exists(localPath) && new FileInfo(localPath).Length > 0)
+                {
+                    return new Uri(localPath);
+                }
+
+                using var response = ThumbnailHttpClient.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead).GetAwaiter().GetResult();
+                if (!response.IsSuccessStatusCode)
+                    return null;
+
+                if (response.Content.Headers.ContentLength is > MaxThumbnailBytes)
+                    return null;
+
+                byte[] bytes = response.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult();
+                if (bytes.Length == 0 || bytes.Length > MaxThumbnailBytes)
+                    return null;
+
+                File.WriteAllBytes(localPath, bytes);
+                return new Uri(localPath);
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[PostNotificationService] Thumbnail download skipped: {ex.Message}");
+                return null;
+            }
+        }
+
+        private static void PruneOldThumbnails(string tempDir)
+        {
+            try
+            {
+                var cutoffUtc = DateTime.UtcNow.AddDays(-7);
+                foreach (var file in Directory.EnumerateFiles(tempDir, "toast_thumb_*"))
+                {
+                    if (File.GetLastWriteTimeUtc(file) < cutoffUtc)
+                    {
+                        File.Delete(file);
+                    }
+                }
+            }
+            catch
+            {
+                // Best effort cache pruning
+            }
+        }
+
         private static ToastButton BuildOpenButton(IReadOnlyList<RssFeedItem> posts, bool appIsRunning)
         {
             // More than one post: the button opens the posts archive, otherwise the single post.
@@ -106,14 +200,18 @@ namespace Kopolart.Windows.Services
             if (appIsRunning && Uri.TryCreate(targetUrl, UriKind.Absolute, out _))
             {
                 return new ToastButton()
-                    .SetContent(posts.Count > 1 ? "همه مطالب تازه" : OpenInAppText)
+                    .SetContent(posts.Count > 1
+                        ? TextManager.GetString("PostNotifAllNewPosts")
+                        : TextManager.GetString("PostNotifOpenInApp"))
                     .AddArgument("action", "open_post")
                     .AddArgument("url", targetUrl);
             }
 
             // The app is not running, so activating an app argument would have nothing to handle it;
             // open the page in the default browser instead.
-            var button = new ToastButton().SetContent(posts.Count > 1 ? "مشاهده همه در سایت" : OpenInBrowserText);
+            var button = new ToastButton().SetContent(posts.Count > 1
+                ? TextManager.GetString("PostNotifViewAllOnSite")
+                : TextManager.GetString("PostNotifOpenInBrowser"));
             if (Uri.TryCreate(targetUrl, UriKind.Absolute, out var uri))
             {
                 button.SetProtocolActivation(uri);
@@ -126,12 +224,13 @@ namespace Kopolart.Windows.Services
         {
             if (posts.Count > 1)
             {
-                // Persian digits, e.g. "۳ مطلب جدید در کپلآرت"
-                return $"{PersianNumberHelper.ToPersianDigits(posts.Count.ToString())} مطلب جدید در کپل‌آرت";
+                return string.Format(
+                    TextManager.GetString("PostNotifMultipleTitleFormat"),
+                    PersianNumberHelper.ToPersianDigits(posts.Count.ToString()));
             }
 
             return string.IsNullOrWhiteSpace(posts[0].Title)
-                ? "مطلب جدید در کپل‌آرت"
+                ? TextManager.GetString("PostNotifSingleTitleFallback")
                 : posts[0].Title;
         }
 
@@ -141,7 +240,7 @@ namespace Kopolart.Windows.Services
             {
                 string description = CleanText(posts[0].Description);
                 if (string.IsNullOrWhiteSpace(description))
-                    return "برای مشاهده مطلب در سایت کلیک کنید.";
+                    return TextManager.GetString("PostNotifBodyFallback");
 
                 return description.Length > MaxDescriptionLength
                     ? description.Substring(0, MaxDescriptionLength - 3) + "..."
@@ -157,7 +256,9 @@ namespace Kopolart.Windows.Services
             int hidden = posts.Count - lines.Count;
             if (hidden > 0)
             {
-                lines.Add($"و {PersianNumberHelper.ToPersianDigits(hidden.ToString())} مطلب دیگر");
+                lines.Add(string.Format(
+                    TextManager.GetString("PostNotifMoreCountFormat"),
+                    PersianNumberHelper.ToPersianDigits(hidden.ToString())));
             }
 
             return string.Join(Environment.NewLine, lines);
@@ -178,20 +279,20 @@ namespace Kopolart.Windows.Services
             {
                 new RssFeedItem
                 {
-                    Title = "عنوان نمونه مطلب جدید — اعلان آزمایشی",
+                    Title = TextManager.GetString("PostNotifTestTitle1"),
                     Link = AppConstants.Urls.Posts,
-                    Description = "این یک اعلان آزمایشی برای بررسی چیدمان اعلان مطالب تازه است.",
+                    Description = TextManager.GetString("PostNotifTestDesc1"),
                     Guid = "test-post-1"
                 },
                 new RssFeedItem
                 {
-                    Title = "طرح رنگ تازه — نمونه دوم",
+                    Title = TextManager.GetString("PostNotifTestTitle2"),
                     Link = AppConstants.Urls.Posts,
                     Guid = "test-post-2"
                 },
                 new RssFeedItem
                 {
-                    Title = "والپیپر تازه — نمونه سوم",
+                    Title = TextManager.GetString("PostNotifTestTitle3"),
                     Link = AppConstants.Urls.Posts,
                     Guid = "test-post-3"
                 }

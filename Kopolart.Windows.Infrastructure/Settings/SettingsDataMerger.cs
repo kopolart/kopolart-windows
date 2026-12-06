@@ -38,6 +38,19 @@ namespace Kopolart.Windows.Infrastructure.Settings
                 target.WindowLocation = currentWindowLocation;
                 target.WindowSize = currentWindowSize;
                 target.DesktopShortcutCreated = currentDesktopShortcut;
+                if (!string.IsNullOrWhiteSpace(target.DefaultDownloadFolder) &&
+                    !System.IO.Directory.Exists(target.DefaultDownloadFolder))
+                {
+                    target.DefaultDownloadFolder = "";
+                }
+                if (target.WallpaperPlaylist?.Entries != null)
+                {
+                    target.WallpaperPlaylist.Entries = target.WallpaperPlaylist.Entries
+                        .Where(e => !string.IsNullOrWhiteSpace(e.FilePath) && System.IO.File.Exists(e.FilePath))
+                        .ToList();
+                    if (target.WallpaperPlaylist.CurrentIndex >= target.WallpaperPlaylist.Entries.Count)
+                        target.WallpaperPlaylist.CurrentIndex = target.WallpaperPlaylist.Entries.Count - 1;
+                }
 
                 if (target.Bookmarks != null)
                 {
@@ -69,6 +82,31 @@ namespace Kopolart.Windows.Infrastructure.Settings
             current.ClearCacheOnExit = incoming.ClearCacheOnExit;
             current.ShowShortcutClearCachePrompt = incoming.ShowShortcutClearCachePrompt;
             current.NotifyNewContent = incoming.NotifyNewContent;
+            current.AutoSaveDownloadsWithoutPrompt = incoming.AutoSaveDownloadsWithoutPrompt;
+            if (!string.IsNullOrWhiteSpace(incoming.DefaultDownloadFolder) &&
+                System.IO.Directory.Exists(incoming.DefaultDownloadFolder))
+            {
+                current.DefaultDownloadFolder = incoming.DefaultDownloadFolder;
+            }
+            else if (string.IsNullOrWhiteSpace(incoming.DefaultDownloadFolder))
+            {
+                current.DefaultDownloadFolder = "";
+            }
+
+            if (incoming.WallpaperPlaylist != null)
+            {
+                current.WallpaperPlaylist ??= new WallpaperPlaylistSettings();
+                current.WallpaperPlaylist.Entries ??= new List<WallpaperPlaylistEntry>();
+                foreach (var entry in incoming.WallpaperPlaylist.Entries ?? Enumerable.Empty<WallpaperPlaylistEntry>())
+                {
+                    if (!string.IsNullOrWhiteSpace(entry.FilePath) &&
+                        System.IO.File.Exists(entry.FilePath) &&
+                        !current.WallpaperPlaylist.Entries.Any(e => string.Equals(e.FilePath, entry.FilePath, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        current.WallpaperPlaylist.Entries.Add(entry);
+                    }
+                }
+            }
             if (!string.IsNullOrWhiteSpace(incoming.LastSelectedSearchCategory))
                 current.LastSelectedSearchCategory = incoming.LastSelectedSearchCategory;
 

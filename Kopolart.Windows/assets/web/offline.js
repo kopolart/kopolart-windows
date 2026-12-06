@@ -1,4 +1,4 @@
-/*
+﻿/*
  * Offline page behavior: applies theme/language/strings passed via query parameters
  * and posts RETRY_CONNECTION (see AppConstants.Messages.RetryConnection) to the host app.
  */
