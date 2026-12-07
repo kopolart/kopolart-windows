@@ -90,32 +90,6 @@ namespace Kopolart.Windows.UI.Controls.NavBar
             };
             downloadsItem.Click += (s, e) => openDownloadsDialog();
 
-            var qrTransferItem = new ToolStripMenuItem(TextManager.GetString("MenuQrTransfer"))
-            {
-                Name = "qrTransferToolStripMenuItem"
-            };
-            qrTransferItem.Click += (s, e) =>
-            {
-                var qrService = Program.ServiceProvider?.GetService(typeof(IQrCodeService)) as IQrCodeService;
-                if (qrService == null) return;
-
-                string? rawUrl = parentForm.IsDashboardVisible
-                    ? Kopolart.Windows.Domain.Constants.AppConstants.Urls.MainUrl
-                    : (webViewController.WebView?.Source?.AbsoluteUri ?? Kopolart.Windows.Domain.Constants.AppConstants.Urls.MainUrl);
-
-                if (!qrService.IsValidKopolArtTransferUrl(rawUrl, out string currentUrl))
-                {
-                    currentUrl = Kopolart.Windows.Domain.Constants.AppConstants.Urls.MainUrl;
-                }
-
-                using var dialog = new QrTransferDialog(
-                    qrService,
-                    currentUrl,
-                    isDarkModeProvider(),
-                    url => parentForm.ShowWebView(url));
-                dialog.ShowDialog(parentForm.AsForm);
-            };
-
             var settingsItem = new ToolStripMenuItem(TextManager.GetString("MenuSettings")) { Name = "settingsToolStripMenuItem" };
             settingsItem.Click += (s, e) =>
             {
@@ -163,7 +137,6 @@ namespace Kopolart.Windows.UI.Controls.NavBar
                 searchItem,
                 historyItem,
                 downloadsItem,
-                qrTransferItem,
                 new ToolStripSeparator(),
                 settingsItem,
                 dailyUsageItem,

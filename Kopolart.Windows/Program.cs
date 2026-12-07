@@ -130,7 +130,6 @@ namespace Kopolart.Windows
             services.AddSingleton<IWallpaperService, WindowsWallpaperService>();
             services.AddSingleton<IWallpaperRotationScheduler, WindowsWallpaperRotationScheduler>();
             services.AddSingleton<IWallpaperPlaylistService, WallpaperPlaylistService>();
-            services.AddSingleton<IQrCodeService, QrCodeService>();
 
             // Register forms/views
             services.AddTransient<Form1>();

@@ -436,19 +436,6 @@ namespace Kopolart.Windows.Domain.Constants
             public const string WallpaperPlaylistRotateSuccess = "تصویر زمینه با موفقیت تغییر یافت.";
             public const string WallpaperPlaylistRotateFailed = "تغییر تصویر زمینه انجام نشد.";
 
-            public const string MenuQrTransfer = "انتقال صفحه با QR";
-            public const string QrTransferTitle = "انتقال سریع صفحه با کد QR";
-            public const string QrSendTab = "ارسال به موبایل (QR)";
-            public const string QrReceiveTab = "دریافت از موبایل";
-            public const string QrSendHint = "دوربین گوشی یا اسکنر داخل اپلیکیشن اندروید کپل‌آرت را روبه‌روی کد بگیرید تا همین صفحه باز شود.";
-            public const string QrCopyLink = "کپی لینک";
-            public const string QrLinkCopied = "لینک با موفقیت کپی شد.";
-            public const string QrReceiveLabel = "لینک کپل‌آرت را وارد کنید یا تصویر کد QR را انتخاب نمایید:";
-            public const string QrOpenUrl = "باز کردن";
-            public const string QrPickImage = "انتخاب تصویر کد QR...";
-            public const string QrInvalidUrl = "فقط لینک‌های معتبر سایت کپل‌آرت (kopolart.ir) مجاز هستند.";
-            public const string QrDecodeFailed = "کد QR معتبری در تصویر انتخاب‌شده پیدا نشد.";
-
             private static readonly Dictionary<string, string> Map = new(System.StringComparer.OrdinalIgnoreCase)
             {
                 ["SearchViewAllResults"] = SearchViewAllResults,
@@ -877,18 +864,6 @@ namespace Kopolart.Windows.Domain.Constants
                 ["WallpaperPlaylistEmpty"] = WallpaperPlaylistEmpty,
                 ["WallpaperPlaylistRotateSuccess"] = WallpaperPlaylistRotateSuccess,
                 ["WallpaperPlaylistRotateFailed"] = WallpaperPlaylistRotateFailed,
-                ["MenuQrTransfer"] = MenuQrTransfer,
-                ["QrTransferTitle"] = QrTransferTitle,
-                ["QrSendTab"] = QrSendTab,
-                ["QrReceiveTab"] = QrReceiveTab,
-                ["QrSendHint"] = QrSendHint,
-                ["QrCopyLink"] = QrCopyLink,
-                ["QrLinkCopied"] = QrLinkCopied,
-                ["QrReceiveLabel"] = QrReceiveLabel,
-                ["QrOpenUrl"] = QrOpenUrl,
-                ["QrPickImage"] = QrPickImage,
-                ["QrInvalidUrl"] = QrInvalidUrl,
-                ["QrDecodeFailed"] = QrDecodeFailed,
             };
 
             public static string Get(string? key)
