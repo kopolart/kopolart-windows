@@ -32,3 +32,6 @@ desktop.ini
 # Licensed commercial font family (Abar, fontiran.com) - local builds only.
 # The public repository ships the OFL Estedad family instead.
 Kopolart.Windows/assets/font/Abar*
+
+# Local AI agent guidelines
+GEMINI.md

@@ -515,6 +515,18 @@ namespace Kopolart.Windows.UI.Controls
                     BorderDark = Color.FromArgb(0x55, 0xC0, 0x84, 0xFC)
                 },
                 new {
+                    Title = AppConstants.Strings.CategoryFonts,
+                    Url = AppConstants.Urls.Fonts,
+                    CategoryKey = "fonts",
+                    Glyph = KopolArtFaIcons.Edit,
+                    AccentLight = Color.FromArgb(0xE1, 0x1D, 0x48),
+                    AccentDark = Color.FromArgb(0xFB, 0x71, 0x85),
+                    BadgeBgLight = Color.FromArgb(0x1A, 0xE1, 0x1D, 0x48),
+                    BadgeBgDark = Color.FromArgb(0x30, 0xFB, 0x71, 0x85),
+                    BorderLight = Color.FromArgb(0x33, 0xE1, 0x1D, 0x48),
+                    BorderDark = Color.FromArgb(0x55, 0xFB, 0x71, 0x85)
+                },
+                new {
                     Title = "ابزارها",
                     Url = AppConstants.Urls.Tools,
                     CategoryKey = "tools",

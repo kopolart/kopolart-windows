@@ -10,10 +10,11 @@ namespace Kopolart.Windows.Domain.Helpers
             if (item == null || !fileExists)
                 return false;
 
-            if (item.Category != DownloadCategory.Wallpaper)
-                return false;
+            string? pathOrName = !string.IsNullOrWhiteSpace(Path.GetExtension(item.FilePath))
+                ? item.FilePath
+                : item.FileName;
 
-            return IsSupportedImage(string.IsNullOrWhiteSpace(item.FilePath) ? item.FileName : item.FilePath);
+            return IsSupportedImage(pathOrName);
         }
 
         public static bool IsSupportedImage(string? pathOrName)

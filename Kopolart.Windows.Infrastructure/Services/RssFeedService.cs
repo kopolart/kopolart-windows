@@ -256,7 +256,8 @@ namespace Kopolart.Windows.Infrastructure.Services
                 ["colors"] = 0,
                 ["color-palettes"] = 0,
                 ["posts"] = 0,
-                ["wallpapers"] = 0
+                ["wallpapers"] = 0,
+                ["fonts"] = 0
             };
 
             var maxAge = window ?? TimeSpan.FromDays(7);
@@ -296,6 +297,9 @@ namespace Kopolart.Windows.Infrastructure.Services
 
             if (url.Contains("/wallpapers", StringComparison.OrdinalIgnoreCase))
                 return "wallpapers";
+
+            if (url.Contains("/fonts", StringComparison.OrdinalIgnoreCase))
+                return "fonts";
 
             return null;
         }

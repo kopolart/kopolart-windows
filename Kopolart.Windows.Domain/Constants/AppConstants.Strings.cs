@@ -435,6 +435,7 @@ namespace Kopolart.Windows.Domain.Constants
             public const string WallpaperPlaylistEmpty = "لیست خالی است. از بخش دانلودها والپیپر اضافه کنید.";
             public const string WallpaperPlaylistRotateSuccess = "تصویر زمینه با موفقیت تغییر یافت.";
             public const string WallpaperPlaylistRotateFailed = "تغییر تصویر زمینه انجام نشد.";
+            public const string CategoryFonts = "فونت‌ها";
 
             private static readonly Dictionary<string, string> Map = new(System.StringComparer.OrdinalIgnoreCase)
             {
@@ -730,6 +731,7 @@ namespace Kopolart.Windows.Domain.Constants
                 ["CategoryWallpapers"] = CategoryWallpapers,
                 ["CategoryPalettes"] = CategoryPalettes,
                 ["CategoryColors"] = CategoryColors,
+                ["CategoryFonts"] = CategoryFonts,
                 ["BadgeWallpaper"] = BadgeWallpaper,
                 ["BadgePost"] = BadgePost,
                 ["BadgeColor"] = BadgeColor,

@@ -20,6 +20,7 @@ namespace Kopolart.Windows.Domain.Constants
             public const string ColorPalettes = "https://kopolart.ir/color-palettes";
             public const string Posts = "https://kopolart.ir/posts";
             public const string Wallpapers = "https://kopolart.ir/wallpapers";
+            public const string Fonts = "https://kopolart.ir/fonts";
             public const string Tools = "https://kopolart.ir/tools";
             public const string PostsSearch = "https://kopolart.ir/posts/search";
             public const string ColorsSearch = "https://kopolart.ir/colors/search";
