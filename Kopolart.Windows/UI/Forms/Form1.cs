@@ -64,6 +64,7 @@ namespace Kopolart.Windows.UI.Forms
         private readonly IUserIpLogger _userIpLogger;
         private readonly IAppVisitTrackerService _appVisitTrackerService;
         private readonly IDataBackupService _backupService;
+        private readonly ICloudSyncService _cloudSyncService;
         private readonly DataBackupCoordinator _backupCoordinator;
 
         public DateTime SessionStartTime => _sessionStartTime;
@@ -81,6 +82,7 @@ namespace Kopolart.Windows.UI.Forms
             IDownloadService downloadService,
             IUpdatePackageVerifier packageVerifier,
             IDataBackupService backupService,
+            ICloudSyncService cloudSyncService,
             IOnlineUsersService onlineUsersService,
             IAppVisitTrackerService appVisitTrackerService,
             IUserIpLogger userIpLogger,
@@ -97,6 +99,7 @@ namespace Kopolart.Windows.UI.Forms
             _packageVerifier = packageVerifier ?? throw new ArgumentNullException(nameof(packageVerifier));
             _wallpaperService = wallpaperService ?? throw new ArgumentNullException(nameof(wallpaperService));
             _backupService = backupService ?? throw new ArgumentNullException(nameof(backupService));
+            _cloudSyncService = cloudSyncService ?? throw new ArgumentNullException(nameof(cloudSyncService));
             _userIpLogger = userIpLogger ?? throw new ArgumentNullException(nameof(userIpLogger));
             _appVisitTrackerService = appVisitTrackerService ?? throw new ArgumentNullException(nameof(appVisitTrackerService));
             _backgroundPostCheckScheduler = backgroundPostCheckScheduler ?? throw new ArgumentNullException(nameof(backgroundPostCheckScheduler));
@@ -469,6 +472,15 @@ namespace Kopolart.Windows.UI.Forms
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
             _closingCoordinator.HandleFormClosing(e, _forceExit);
+            if (!e.Cancel && _cloudSyncService.AutoSyncEnabled)
+            {
+                try
+                {
+                    // Quick best-effort cloud sync (capped at 3s so closing stays snappy)
+                    _cloudSyncService.SyncNowAsync(silent: true).Wait(TimeSpan.FromSeconds(3));
+                }
+                catch { }
+            }
             base.OnFormClosing(e);
         }
 
@@ -831,7 +843,8 @@ namespace Kopolart.Windows.UI.Forms
                 _webViewController,
                 _themeCoordinator.IsDarkMode,
                 _backupCoordinator,
-                () => _postNotificationService.ShowTest());
+                () => _postNotificationService.ShowTest(),
+                _cloudSyncService);
             if (settingsDialog.ShowDialog(this) == DialogResult.OK)
             {
                 _dashboardView?.RefreshMetrics();

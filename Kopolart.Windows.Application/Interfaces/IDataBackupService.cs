@@ -1,4 +1,5 @@
 ﻿using Kopolart.Windows.Domain.Models;
+using System;
 using System.Threading.Tasks;
 
 namespace Kopolart.Windows.Application.Interfaces
@@ -20,5 +21,20 @@ namespace Kopolart.Windows.Application.Interfaces
         /// Takes an automatic pre-import safety backup first.
         /// </summary>
         Task<DataImportSummary> ImportFromFileAsync(string filePath, DataImportMode mode);
+
+        /// <summary>
+        /// Builds a serialized backup bundle JSON string (for file export or cloud sync).
+        /// </summary>
+        Task<string> BuildBackupJsonAsync(string appVersion, bool forCloudSync = false);
+
+        /// <summary>
+        /// Parses and validates a backup JSON payload string.
+        /// </summary>
+        (bool IsValid, DataExportBundle? Bundle, string? ErrorMessage) PreviewBackupJson(string json, DateTime? fallbackExportedAtUtc = null);
+
+        /// <summary>
+        /// Imports application data from a backup JSON string according to the chosen mode.
+        /// </summary>
+        Task<DataImportSummary> ImportFromJsonAsync(string json, DataImportMode mode);
     }
 }

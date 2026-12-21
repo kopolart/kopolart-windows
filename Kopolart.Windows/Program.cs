@@ -121,6 +121,7 @@ namespace Kopolart.Windows
             services.AddSingleton<IDownloadService, DownloadService>();
             services.AddSingleton<IUpdatePackageVerifier, UpdatePackageVerifier>();
             services.AddSingleton<IDataBackupService, DataBackupService>();
+            services.AddSingleton<ICloudSyncService, CloudSyncService>();
             services.AddSingleton<IUserIpLogger, UserIpLogger>();
             services.AddSingleton<IAppVisitTrackerService, AppVisitTrackerService>();
             services.AddSingleton<IOnlineUsersService, OnlineUsersService>();

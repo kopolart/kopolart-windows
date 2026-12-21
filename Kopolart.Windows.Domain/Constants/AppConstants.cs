@@ -13,6 +13,10 @@ namespace Kopolart.Windows.Domain.Constants
             public const string GithubUrl = "https://github.com/kopolart";
             public const string UserLogin = "https://kopolart.ir/login";
             public const string UserRegister = "https://kopolart.ir/register";
+            public const string AppAuthRequestOtp = "https://kopolart.ir/api/app-auth/request-otp";
+            public const string AppAuthVerifyOtp = "https://kopolart.ir/api/app-auth/verify-otp";
+            public const string AppAuthLogout = "https://kopolart.ir/api/app-auth/logout";
+            public const string AppSyncWindowsBase = "https://kopolart.ir/api/app-sync/kopolart-windows";
             public const string UserProfileBase = "https://kopolart.ir/user/";
             public const string TopBarInfoUrl = "https://kopolart.ir/api/topbar-info";
             public const string RssFeed = "https://kopolart.ir/feed.xml";

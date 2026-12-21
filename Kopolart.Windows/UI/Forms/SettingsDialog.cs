@@ -51,7 +51,15 @@ namespace Kopolart.Windows.UI.Forms
         private GroupBox grpGeneral = null!;
         private GroupBox grpAppearance = null!;
         private GroupBox grpCache = null!;
+        private GroupBox grpCloudSync = null!;
+        private CheckBox chkAutoCloudSync = null!;
+        private Label lblCloudSyncStatus = null!;
+        private Button btnCloudSyncNow = null!;
+        private Button btnCloudRestore = null!;
+        private Button btnCloudSignOut = null!;
+        private bool _isUpdatingCloudUi;
         private readonly DataBackupCoordinator? _backupCoordinator;
+        private readonly ICloudSyncService? _cloudSyncService;
         private readonly Action? _testNotificationAction;
         private int _titleClickCount;
 
@@ -63,18 +71,21 @@ namespace Kopolart.Windows.UI.Forms
             WebViewController webViewController,
             bool isDark = false,
             DataBackupCoordinator? backupCoordinator = null,
-            Action? testNotificationAction = null)
+            Action? testNotificationAction = null,
+            ICloudSyncService? cloudSyncService = null)
             : base(isDark)
         {
             _settingsManager = settingsManager ?? throw new ArgumentNullException(nameof(settingsManager));
             _webViewService = webViewService ?? throw new ArgumentNullException(nameof(webViewService));
             _webViewController = webViewController ?? throw new ArgumentNullException(nameof(webViewController));
             _backupCoordinator = backupCoordinator;
+            _cloudSyncService = cloudSyncService;
             _testNotificationAction = testNotificationAction;
 
             InitializeComponent();
             FontManager.ApplyCustomFont(this);
             LoadSettings();
+            RefreshCloudSyncUi();
             InitializeTheme();
 
             // Hidden diagnostics: 5 clicks on the dialog title shows a sample new-post notification.
@@ -126,6 +137,12 @@ namespace Kopolart.Windows.UI.Forms
             grpGeneral = new GroupBox();
             grpAppearance = new GroupBox();
             grpCache = new GroupBox();
+            grpCloudSync = new GroupBox();
+            chkAutoCloudSync = new CheckBox();
+            lblCloudSyncStatus = new Label();
+            btnCloudSyncNow = new Button();
+            btnCloudRestore = new Button();
+            btnCloudSignOut = new Button();
             
             SuspendLayout();
 
@@ -134,8 +151,8 @@ namespace Kopolart.Windows.UI.Forms
 
             AutoScaleDimensions = new SizeF(7F, 15F);
             AutoScaleMode = AutoScaleMode.Font;
-            ClientSize = new Size(710, 680);
-            MinimumSize = new Size(710, 680);
+            ClientSize = new Size(710, 775);
+            MinimumSize = new Size(710, 775);
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;
@@ -421,9 +438,59 @@ namespace Kopolart.Windows.UI.Forms
             grpCache.Controls.Add(btnExportData);
             grpCache.Controls.Add(btnImportData);
 
+            grpCloudSync.Text = "همگام‌سازی ابری کپل‌آرت";
+            grpCloudSync.Font = FontManager.CreateFont(9.5F, FontStyle.Bold);
+            grpCloudSync.Location = new Point(20, 610);
+            grpCloudSync.Size = new Size(670, 90);
+
+            chkAutoCloudSync.Text = "فعال‌سازی همگام‌سازی خودکار ابری";
+            chkAutoCloudSync.AutoSize = true;
+            chkAutoCloudSync.Location = new Point(405, 25);
+            chkAutoCloudSync.Font = FontManager.CreateFont(9F, FontStyle.Regular);
+            chkAutoCloudSync.CheckedChanged += OnAutoCloudSyncCheckedChanged;
+
+            lblCloudSyncStatus.AutoSize = false;
+            lblCloudSyncStatus.Location = new Point(15, 25);
+            lblCloudSyncStatus.Size = new Size(380, 24);
+            lblCloudSyncStatus.TextAlign = ContentAlignment.MiddleLeft;
+            lblCloudSyncStatus.Font = FontManager.CreateFont(8.5F, FontStyle.Regular);
+
+            btnCloudSyncNow.Text = "همگام‌سازی الان";
+            btnCloudSyncNow.Size = new Size(165, 30);
+            btnCloudSyncNow.Location = new Point(485, 52);
+            btnCloudSyncNow.Cursor = Cursors.Hand;
+            btnCloudSyncNow.FlatStyle = FlatStyle.Flat;
+            btnCloudSyncNow.FlatAppearance.BorderSize = 1;
+            btnCloudSyncNow.Font = FontManager.CreateFont(8.8F, FontStyle.Bold);
+            btnCloudSyncNow.Click += async (_, _) => await OnCloudSyncNowClickedAsync();
+
+            btnCloudRestore.Text = "بازیابی از ابر";
+            btnCloudRestore.Size = new Size(165, 30);
+            btnCloudRestore.Location = new Point(310, 52);
+            btnCloudRestore.Cursor = Cursors.Hand;
+            btnCloudRestore.FlatStyle = FlatStyle.Flat;
+            btnCloudRestore.FlatAppearance.BorderSize = 1;
+            btnCloudRestore.Font = FontManager.CreateFont(8.8F, FontStyle.Regular);
+            btnCloudRestore.Click += async (_, _) => await OnCloudRestoreClickedAsync();
+
+            btnCloudSignOut.Text = "خروج از حساب";
+            btnCloudSignOut.Size = new Size(125, 30);
+            btnCloudSignOut.Location = new Point(15, 52);
+            btnCloudSignOut.Cursor = Cursors.Hand;
+            btnCloudSignOut.FlatStyle = FlatStyle.Flat;
+            btnCloudSignOut.FlatAppearance.BorderSize = 1;
+            btnCloudSignOut.Font = FontManager.CreateFont(8.8F, FontStyle.Regular);
+            btnCloudSignOut.Click += async (_, _) => await OnCloudSignOutClickedAsync();
+
+            grpCloudSync.Controls.Add(chkAutoCloudSync);
+            grpCloudSync.Controls.Add(lblCloudSyncStatus);
+            grpCloudSync.Controls.Add(btnCloudSyncNow);
+            grpCloudSync.Controls.Add(btnCloudRestore);
+            grpCloudSync.Controls.Add(btnCloudSignOut);
+
             btnRevert.Text = TextManager.GetString("SettingsRevert");
             btnRevert.Size = new Size(325, 38);
-            btnRevert.Location = new Point(365, 618);
+            btnRevert.Location = new Point(365, 715);
             btnRevert.Cursor = Cursors.Hand;
             btnRevert.FlatStyle = FlatStyle.Flat;
             btnRevert.FlatAppearance.BorderSize = 1;
@@ -432,7 +499,7 @@ namespace Kopolart.Windows.UI.Forms
 
             btnClose.Text = TextManager.GetString("SaveAndClose");
             btnClose.Size = new Size(325, 38);
-            btnClose.Location = new Point(20, 618);
+            btnClose.Location = new Point(20, 715);
             btnClose.Cursor = Cursors.Hand;
             btnClose.FlatStyle = FlatStyle.Flat;
             btnClose.FlatAppearance.BorderSize = 0;
@@ -443,6 +510,7 @@ namespace Kopolart.Windows.UI.Forms
             Controls.Add(grpGeneral);
             Controls.Add(grpAppearance);
             Controls.Add(grpCache);
+            Controls.Add(grpCloudSync);
             Controls.Add(btnRevert);
             Controls.Add(btnClose);
 
@@ -626,6 +694,16 @@ namespace Kopolart.Windows.UI.Forms
                 btnExportData.FlatAppearance.BorderColor = Color.FromArgb(100, 100, 100);
                 btnImportData.ForeColor = UIConstants.DarkMode.ThemeColor;
                 btnImportData.FlatAppearance.BorderColor = Color.FromArgb(100, 100, 100);
+
+                grpCloudSync.ForeColor = UIConstants.DarkMode.ThemeColor;
+                chkAutoCloudSync.ForeColor = UIConstants.DarkMode.MenuStripForeColor;
+                lblCloudSyncStatus.ForeColor = UIConstants.DarkMode.MenuStripForeColor;
+                btnCloudSyncNow.ForeColor = UIConstants.DarkMode.ThemeColor;
+                btnCloudSyncNow.FlatAppearance.BorderColor = Color.FromArgb(100, 100, 100);
+                btnCloudRestore.ForeColor = UIConstants.DarkMode.ThemeColor;
+                btnCloudRestore.FlatAppearance.BorderColor = Color.FromArgb(100, 100, 100);
+                btnCloudSignOut.ForeColor = UIConstants.DarkMode.DangerColor;
+                btnCloudSignOut.FlatAppearance.BorderColor = UIConstants.DarkMode.DangerColor;
             }
             else
             {
@@ -654,7 +732,184 @@ namespace Kopolart.Windows.UI.Forms
                 grpGeneral.ForeColor = Color.FromArgb(74, 59, 42);
                 grpAppearance.ForeColor = Color.FromArgb(74, 59, 42);
                 grpCache.ForeColor = Color.FromArgb(74, 59, 42);
+                grpCloudSync.ForeColor = Color.FromArgb(74, 59, 42);
+                chkAutoCloudSync.ForeColor = Color.FromArgb(30, 30, 30);
+                lblCloudSyncStatus.ForeColor = Color.FromArgb(100, 100, 100);
+                btnCloudSyncNow.ForeColor = Color.FromArgb(120, 95, 68);
+                btnCloudSyncNow.FlatAppearance.BorderColor = Color.FromArgb(180, 160, 140);
+                btnCloudRestore.ForeColor = Color.FromArgb(120, 95, 68);
+                btnCloudRestore.FlatAppearance.BorderColor = Color.FromArgb(180, 160, 140);
+                btnCloudSignOut.ForeColor = Color.FromArgb(192, 57, 43);
+                btnCloudSignOut.FlatAppearance.BorderColor = Color.FromArgb(220, 150, 145);
             }
+        }
+
+        private void RefreshCloudSyncUi()
+        {
+            if (_cloudSyncService == null)
+            {
+                grpCloudSync.Enabled = false;
+                lblCloudSyncStatus.Text = "سرویس همگام‌سازی در دسترس نیست";
+                return;
+            }
+
+            _isUpdatingCloudUi = true;
+            try
+            {
+                bool signedIn = _cloudSyncService.IsSignedIn;
+                chkAutoCloudSync.Checked = _cloudSyncService.AutoSyncEnabled;
+                btnCloudSyncNow.Visible = signedIn;
+                btnCloudRestore.Visible = signedIn;
+                btnCloudSignOut.Visible = signedIn;
+
+                if (!signedIn)
+                {
+                    lblCloudSyncStatus.Text = "برای همگام‌سازی خودکار وارد حساب کپل‌آرت شوید";
+                }
+                else
+                {
+                    var label = string.IsNullOrWhiteSpace(_cloudSyncService.AccountLabel) ? "حساب متصل" : _cloudSyncService.AccountLabel;
+                    lblCloudSyncStatus.Text = _cloudSyncService.LastSyncUtc.HasValue
+                        ? $"{label} • آخرین سینک: {_cloudSyncService.LastSyncUtc.Value.ToLocalTime():yyyy/MM/dd HH:mm}"
+                        : $"{label} • آماده همگام‌سازی";
+                }
+            }
+            finally
+            {
+                _isUpdatingCloudUi = false;
+            }
+        }
+
+        private async void OnAutoCloudSyncCheckedChanged(object? sender, EventArgs e)
+        {
+            if (_isUpdatingCloudUi || _cloudSyncService == null)
+                return;
+
+            if (chkAutoCloudSync.Checked && !_cloudSyncService.IsSignedIn)
+            {
+                using var loginDialog = new CloudLoginDialog(_cloudSyncService, IsDark);
+                if (loginDialog.ShowDialog(this) != DialogResult.OK || loginDialog.VerifyResult == null)
+                {
+                    RefreshCloudSyncUi();
+                    return;
+                }
+
+                RefreshCloudSyncUi();
+                if (loginDialog.VerifyResult.HasRemoteBackup)
+                {
+                    var answer = CustomMessageBox.Show(
+                        this,
+                        "یک بکاپ ابری برای حساب شما پیدا شد. آیا می‌خواهید داده‌های ابری با اطلاعات فعلی ادغام شوند؟\n(در صورت انتخاب «خیر»، اطلاعات فعلی به‌عنوان بکاپ جدید ذخیره می‌شوند.)",
+                        "بکاپ ابری پیدا شد",
+                        MessageBoxButtons.YesNo,
+                        MessageBoxIcon.Question,
+                        IsDark);
+
+                    if (answer == DialogResult.Yes)
+                    {
+                        await ExecuteCloudRestoreAsync(Kopolart.Windows.Domain.Models.DataImportMode.Merge);
+                        return;
+                    }
+                }
+
+                await OnCloudSyncNowClickedAsync();
+                return;
+            }
+
+            await _cloudSyncService.SetAutoSyncEnabledAsync(chkAutoCloudSync.Checked);
+            if (chkAutoCloudSync.Checked)
+                await _cloudSyncService.SyncNowAsync(silent: true);
+            RefreshCloudSyncUi();
+        }
+
+        private async Task OnCloudSyncNowClickedAsync()
+        {
+            if (_cloudSyncService == null) return;
+            btnCloudSyncNow.Enabled = false;
+            try
+            {
+                var res = await _cloudSyncService.SyncNowAsync(silent: false);
+                RefreshCloudSyncUi();
+                if (res.Succeeded)
+                {
+                    CustomMessageBox.Show(
+                        this,
+                        res.Unchanged ? "اطلاعات شما از قبل با ابر هماهنگ است." : "پشتیبان ابری با موفقیت ذخیره شد.",
+                        "همگام‌سازی ابری",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Information,
+                        IsDark);
+                }
+                else
+                {
+                    CustomMessageBox.Show(this, res.ErrorMessage ?? "ذخیره بکاپ ابری ناموفق بود.", TextManager.GetString("Error"), MessageBoxButtons.OK, MessageBoxIcon.Error, IsDark);
+                }
+            }
+            finally
+            {
+                btnCloudSyncNow.Enabled = true;
+            }
+        }
+
+        private async Task OnCloudRestoreClickedAsync()
+        {
+            if (_cloudSyncService == null) return;
+            var answer = CustomMessageBox.Show(
+                this,
+                "آیا می‌خواهید بکاپ ابری با اطلاعات فعلی ادغام شود؟\n(بله: ادغام هوشمند | خیر: جایگزینی کامل)",
+                "بازیابی از ابر کپل‌آرت",
+                MessageBoxButtons.YesNoCancel,
+                MessageBoxIcon.Question,
+                IsDark);
+
+            if (answer == DialogResult.Cancel)
+                return;
+
+            await ExecuteCloudRestoreAsync(answer == DialogResult.Yes
+                ? Kopolart.Windows.Domain.Models.DataImportMode.Merge
+                : Kopolart.Windows.Domain.Models.DataImportMode.ReplaceAll);
+        }
+
+        private async Task ExecuteCloudRestoreAsync(Kopolart.Windows.Domain.Models.DataImportMode mode)
+        {
+            if (_cloudSyncService == null) return;
+            btnCloudRestore.Enabled = false;
+            try
+            {
+                var res = await _cloudSyncService.RestoreFromCloudAsync(mode);
+                RefreshCloudSyncUi();
+                LoadSettings();
+                if (res.Succeeded)
+                {
+                    CustomMessageBox.Show(this, "اطلاعات با موفقیت از ابر بازیابی شدند.", "بازیابی موفق", MessageBoxButtons.OK, MessageBoxIcon.Information, IsDark);
+                }
+                else
+                {
+                    CustomMessageBox.Show(this, res.ErrorMessage ?? "بازیابی از ابر ناموفق بود.", TextManager.GetString("Error"), MessageBoxButtons.OK, MessageBoxIcon.Error, IsDark);
+                }
+            }
+            finally
+            {
+                btnCloudRestore.Enabled = true;
+            }
+        }
+
+        private async Task OnCloudSignOutClickedAsync()
+        {
+            if (_cloudSyncService == null) return;
+            var confirm = CustomMessageBox.Show(
+                this,
+                "با خروج از حساب، همگام‌سازی خودکار متوقف می‌شود اما اطلاعات محلی و بکاپ قبلی روی سرور حفظ می‌شوند.",
+                "خروج از حساب ابری",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Warning,
+                IsDark);
+
+            if (confirm != DialogResult.Yes)
+                return;
+
+            await _cloudSyncService.SignOutAsync();
+            RefreshCloudSyncUi();
         }
 
         private WebView2? GetWebView2()
