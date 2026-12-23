@@ -19,6 +19,8 @@ namespace Kopolart.Windows.Infrastructure.Services
     public sealed class CloudSyncService : ICloudSyncService
     {
         private const string AppKey = "kopolart-windows";
+        private const int NudgeIntervalDays = 7;
+        private const int NudgeMinSessions = 3;
         private static readonly TimeSpan AutoSyncDebounce = TimeSpan.FromSeconds(20);
 
         private static readonly JsonSerializerOptions JsonOptions = new()
@@ -38,6 +40,8 @@ namespace Kopolart.Windows.Infrastructure.Services
         public bool IsSignedIn => !string.IsNullOrEmpty(_state.AccessToken);
         public bool AutoSyncEnabled => IsSignedIn && _state.AutoSyncEnabled;
         public string? AccountLabel => _state.AccountLabel;
+        public int UserId => _state.UserId;
+        public string? DisplayName => _state.DisplayName;
         public DateTime? LastSyncUtc => _state.LastSyncUtc;
 
         public event EventHandler? StateChanged;
@@ -87,6 +91,44 @@ namespace Kopolart.Windows.Infrastructure.Services
             }
         }
 
+        public async Task<CloudOtpRequestResult> RegisterAsync(string name, string email, string? phoneNumber, bool acceptTerms)
+        {
+            try
+            {
+                var client = CreateClient();
+                var payload = JsonSerializer.Serialize(new AppAuthRegisterRequest
+                {
+                    Name = name?.Trim() ?? string.Empty,
+                    Email = email?.Trim().ToLowerInvariant() ?? string.Empty,
+                    PhoneNumber = string.IsNullOrWhiteSpace(phoneNumber) ? null : phoneNumber.Trim(),
+                    AcceptTerms = acceptTerms
+                }, JsonOptions);
+
+                using var content = new StringContent(payload, Encoding.UTF8, "application/json");
+                using var response = await client.PostAsync(AppConstants.Urls.AppAuthRegister, content).ConfigureAwait(false);
+                var body = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+                var dto = string.IsNullOrWhiteSpace(body) ? null : JsonSerializer.Deserialize<AppAuthOtpResponse>(body, JsonOptions);
+
+                if (!response.IsSuccessStatusCode || dto == null)
+                {
+                    return new CloudOtpRequestResult(
+                        false,
+                        dto?.Status ?? "error",
+                        null,
+                        0,
+                        dto?.Message ?? "ثبت‌نام انجام نشد. لطفاً اطلاعات را بررسی کنید و دوباره تلاش کنید.");
+                }
+
+                bool ok = string.Equals(dto.Status, "ok", StringComparison.OrdinalIgnoreCase);
+                return new CloudOtpRequestResult(ok, dto.Status, dto.MaskedContact, dto.RemainingSeconds, dto.Message);
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[CloudSync] Register error: {ex.Message}");
+                return new CloudOtpRequestResult(false, "error", null, 0, "خطا در ارتباط با اینترنت. اتصال خود را بررسی کنید.");
+            }
+        }
+
         public async Task<CloudVerifyResult> VerifyOtpAsync(string contact, string code)
         {
             try
@@ -120,6 +162,8 @@ namespace Kopolart.Windows.Infrastructure.Services
                 var label = string.IsNullOrWhiteSpace(dto.MaskedContact) ? dto.DisplayName : dto.MaskedContact;
                 _state.AccessToken = dto.AccessToken;
                 _state.AccountLabel = label;
+                _state.UserId = dto.UserId;
+                _state.DisplayName = string.IsNullOrWhiteSpace(dto.DisplayName) ? null : dto.DisplayName.Trim();
                 _state.AutoSyncEnabled = true;
                 _state.LastSyncHash = null;
                 SaveProtectedState(_state);
@@ -335,16 +379,62 @@ namespace Kopolart.Windows.Infrastructure.Services
             }
         }
 
+        public bool ShouldShowLoginNudge(int sessionCount)
+        {
+            if (IsSignedIn)
+                return false;
+
+            if (sessionCount < NudgeMinSessions)
+                return false;
+
+            if (_state.LoginNudgeDismissed)
+                return false;
+
+            if (_state.LoginNudgeLastUtc.HasValue &&
+                (DateTime.UtcNow - _state.LoginNudgeLastUtc.Value).TotalDays < NudgeIntervalDays)
+            {
+                return false;
+            }
+
+            return true;
+        }
+
+        public void MarkLoginNudgeShown()
+        {
+            _state.LoginNudgeLastUtc = DateTime.UtcNow;
+            SaveProtectedState(_state);
+        }
+
+        public void DismissLoginNudgePermanently()
+        {
+            _state.LoginNudgeDismissed = true;
+            _state.LoginNudgeLastUtc = DateTime.UtcNow;
+            SaveProtectedState(_state);
+        }
+
         private void ClearLocalSession()
         {
             _debounceCts?.Cancel();
-            _state = new CloudAuthLocalState();
-            try
+            bool nudgeDismissed = _state.LoginNudgeDismissed;
+            DateTime? nudgeLastUtc = _state.LoginNudgeLastUtc;
+            _state = new CloudAuthLocalState
             {
-                if (File.Exists(_authFilePath))
-                    File.Delete(_authFilePath);
+                LoginNudgeDismissed = nudgeDismissed,
+                LoginNudgeLastUtc = nudgeLastUtc
+            };
+            if (nudgeDismissed || nudgeLastUtc.HasValue)
+            {
+                SaveProtectedState(_state);
             }
-            catch { }
+            else
+            {
+                try
+                {
+                    if (File.Exists(_authFilePath))
+                        File.Delete(_authFilePath);
+                }
+                catch { }
+            }
             StateChanged?.Invoke(this, EventArgs.Empty);
         }
 

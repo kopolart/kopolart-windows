@@ -106,6 +106,7 @@ namespace Kopolart.Windows.UI.Forms
 
             _userService = new UserService(_webViewService);
             _userService.UserInfoChanged += OnUserInfoChanged;
+            _cloudSyncService.StateChanged += OnCloudSyncStateChanged;
 
             _webViewController = new WebViewController(_webViewService, _settingsManager, appVisitTrackerService);
             _usageTracker = new UsageTrackerService(_settingsManager, _sessionStartTime);
@@ -157,6 +158,7 @@ namespace Kopolart.Windows.UI.Forms
             };
             WireDashboardEvents();
             contentPanel.Controls.Add(_dashboardView);
+            RefreshDashboardUserCard();
 
             // Initialize coordinators
             loaderView.SetAssetService(_assetService);
@@ -425,6 +427,53 @@ namespace Kopolart.Windows.UI.Forms
                     }
                 });
             }
+
+            if (!isAutoStart && !isUpdated)
+            {
+                _ = TryShowCloudLoginNudgeAsync();
+            }
+        }
+
+        private async Task TryShowCloudLoginNudgeAsync()
+        {
+            try
+            {
+                await Task.Delay(3500);
+                if (IsDisposed || !IsHandleCreated || !Visible || WindowState == FormWindowState.Minimized)
+                    return;
+
+                if (System.Windows.Forms.Application.OpenForms.Count > 1)
+                    return;
+
+                int sessionCount = _settingsManager.GetSettingsSnapshot().UsageSessions?.Count ?? 0;
+                if (!_cloudSyncService.ShouldShowLoginNudge(sessionCount))
+                    return;
+
+                _cloudSyncService.MarkLoginNudgeShown();
+
+                var choice = CustomMessageBox.ShowChoice(
+                    this,
+                    "با ورود یا ثبت‌نام سریع در حساب کپل‌آرت، نشان‌ها، تنظیمات و اطلاعات برنامه ویندوز شما به‌صورت خودکار در فضای ابری ذخیره می‌شوند تا در صورت حذف برنامه یا تعویض ویندوز به‌سادگی بازیابی شوند.",
+                    "حفظ امن اطلاعات در فضای ابری",
+                    "ورود / ثبت‌نام سریع",
+                    "دیگر نشان نده",
+                    "فعلاً نه",
+                    MessageBoxIcon.Information,
+                    IsDarkMode);
+
+                if (choice == DialogResult.Yes)
+                {
+                    OpenCloudLoginDialog(startOnRegister: false);
+                }
+                else if (choice == DialogResult.No)
+                {
+                    _cloudSyncService.DismissLoginNudgePermanently();
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[Form1] Cloud login nudge error: {ex.Message}");
+            }
         }
 
         protected override void WndProc(ref Message m)
@@ -650,15 +699,77 @@ namespace Kopolart.Windows.UI.Forms
             }
         }
 
+        private void OnCloudSyncStateChanged(object? sender, EventArgs e)
+        {
+            if (InvokeRequired)
+            {
+                BeginInvoke(new Action(RefreshDashboardUserCard));
+                return;
+            }
+            RefreshDashboardUserCard();
+        }
+
         private void OnUserInfoChanged(UserInfo? user)
         {
             if (InvokeRequired)
             {
-                BeginInvoke(new Action(() => OnUserInfoChanged(user)));
+                BeginInvoke(new Action(RefreshDashboardUserCard));
                 return;
             }
-            _dashboardView?.UpdateUserInfo(user);
+            RefreshDashboardUserCard();
+        }
+
+        private void RefreshDashboardUserCard()
+        {
+            if (_cloudSyncService.IsSignedIn)
+            {
+                var name = !string.IsNullOrWhiteSpace(_cloudSyncService.DisplayName)
+                    ? _cloudSyncService.DisplayName.Trim()
+                    : (!string.IsNullOrWhiteSpace(_cloudSyncService.AccountLabel)
+                        ? _cloudSyncService.AccountLabel.Trim()
+                        : "کاربر");
+                var nativeUser = new UserInfo
+                {
+                    UserId = _cloudSyncService.UserId > 0 ? _cloudSyncService.UserId : -1,
+                    Name = name
+                };
+                _dashboardView?.UpdateUserInfo(nativeUser);
+                loaderView.CustomUserName = name;
+                return;
+            }
+
+            var webUser = _userService.CurrentUser;
+            _dashboardView?.UpdateUserInfo(webUser);
             loaderView.CustomUserName = _userService.GetDisplayName();
+        }
+
+        private async void OpenCloudLoginDialog(bool startOnRegister)
+        {
+            using var loginDialog = new CloudLoginDialog(_cloudSyncService, IsDarkMode, startOnRegister);
+            if (loginDialog.ShowDialog(this) != DialogResult.OK || loginDialog.VerifyResult == null)
+            {
+                return;
+            }
+
+            RefreshDashboardUserCard();
+            if (loginDialog.VerifyResult.HasRemoteBackup)
+            {
+                var answer = CustomMessageBox.Show(
+                    this,
+                    "یک بکاپ ابری برای حساب شما پیدا شد. آیا می‌خواهید داده‌های ابری با اطلاعات فعلی ادغام شوند؟\n(در صورت انتخاب «خیر»، اطلاعات فعلی به‌عنوان بکاپ جدید ذخیره می‌شوند.)",
+                    "بکاپ ابری پیدا شد",
+                    MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Question,
+                    IsDarkMode);
+
+                if (answer == DialogResult.Yes)
+                {
+                    await _cloudSyncService.RestoreFromCloudAsync(DataImportMode.Merge);
+                    return;
+                }
+            }
+
+            await _cloudSyncService.SyncNowAsync(silent: true);
         }
 
         private void WireDashboardEvents()
@@ -673,17 +784,24 @@ namespace Kopolart.Windows.UI.Forms
             };
             _dashboardView.UserProfileRequested += (s, e) =>
             {
-                if (_userService.CurrentUser != null && _userService.CurrentUser.UserId > 0)
+                if (_cloudSyncService.IsSignedIn)
+                {
+                    if (_cloudSyncService.UserId > 0)
+                        ShowWebView($"{AppConstants.Urls.UserProfileBase}{_cloudSyncService.UserId}");
+                    else
+                        OpenSettingsDialog();
+                }
+                else if (_userService.CurrentUser != null && _userService.CurrentUser.UserId > 0)
                 {
                     ShowWebView($"{AppConstants.Urls.UserProfileBase}{_userService.CurrentUser.UserId}");
                 }
                 else
                 {
-                    ShowWebView(AppConstants.Urls.UserLogin);
+                    OpenCloudLoginDialog(startOnRegister: false);
                 }
             };
-            _dashboardView.LoginRequested += (s, e) => ShowWebView(AppConstants.Urls.UserLogin);
-            _dashboardView.RegisterRequested += (s, e) => ShowWebView(AppConstants.Urls.UserRegister);
+            _dashboardView.LoginRequested += (s, e) => OpenCloudLoginDialog(startOnRegister: false);
+            _dashboardView.RegisterRequested += (s, e) => OpenCloudLoginDialog(startOnRegister: true);
             _dashboardView.SettingsRequested += (s, e) => OpenSettingsDialog();
             _dashboardView.UsageRequested += (s, e) => OpenDailyUsageDialog();
             _dashboardView.HistoryRequested += (s, e) => _navBar.OpenHistoryDialog();

@@ -20,20 +20,34 @@ namespace Kopolart.Windows.UI.Forms
 
         private readonly Label _lblTitle = new();
         private readonly Label _lblSubtitle = new();
-        private readonly Label _lblSentTo = new();
+
+        // Step 1: Unified Sign-In / Sign-Up
         private readonly TextBox _txtContact = new();
-        private readonly TextBox _txtCode = new();
         private readonly Button _btnSendOtp = new();
-        private readonly Button _btnRegister = new();
+        private readonly Button _btnOpenRegister = new();
+
+        // Step 1.5: Quick In-App Registration
+        private readonly TextBox _txtRegName = new();
+        private readonly TextBox _txtRegEmail = new();
+        private readonly TextBox _txtRegPhone = new();
+        private readonly CheckBox _chkAcceptTerms = new();
+        private readonly LinkLabel _lnkTerms = new();
+        private readonly Button _btnRegisterSubmit = new();
+        private readonly Button _btnBackToLogin = new();
+
+        // Step 2: 4-Digit OTP
+        private readonly Label _lblSentTo = new();
+        private readonly TextBox _txtCode = new();
         private readonly Button _btnVerify = new();
         private readonly Button _btnResend = new();
         private readonly Button _btnChangeContact = new();
+
         private readonly Label _lblStatus = new();
         private readonly System.Windows.Forms.Timer _resendTimer = new();
 
         public CloudVerifyResult? VerifyResult { get; private set; }
 
-        public CloudLoginDialog(ICloudSyncService cloudSyncService, bool isDark) : base(isDark)
+        public CloudLoginDialog(ICloudSyncService cloudSyncService, bool isDark, bool startOnRegister = false) : base(isDark)
         {
             _cloudSyncService = cloudSyncService ?? throw new ArgumentNullException(nameof(cloudSyncService));
 
@@ -43,6 +57,11 @@ namespace Kopolart.Windows.UI.Forms
 
             _resendTimer.Interval = 1000;
             _resendTimer.Tick += OnResendTimerTick;
+
+            if (startOnRegister)
+            {
+                ShowRegisterStep(null);
+            }
         }
 
         private void InitializeComponent()
@@ -56,7 +75,7 @@ namespace Kopolart.Windows.UI.Forms
             MaximizeBox = false;
             MinimizeBox = false;
             StartPosition = FormStartPosition.CenterParent;
-            Text = "ورود به حساب کاربری کپل‌آرت";
+            Text = "ورود و ثبت‌نام در کپل‌آرت";
 
             _lblTitle.Text = "همگام‌سازی ابری کپل‌آرت";
             _lblTitle.Font = FontManager.CreateBlackFont(13F);
@@ -75,7 +94,7 @@ namespace Kopolart.Windows.UI.Forms
             _txtContact.Font = FontManager.CreateFont(10.5F, FontStyle.Bold);
             _txtContact.SetBounds(40, 108, 340, 32);
 
-            _btnSendOtp.Text = "ارسال کد تایید ۴ رقمی";
+            _btnSendOtp.Text = "ادامه و دریافت کد تایید";
             _btnSendOtp.FlatStyle = FlatStyle.Flat;
             _btnSendOtp.FlatAppearance.BorderSize = 0;
             _btnSendOtp.Cursor = Cursors.Hand;
@@ -83,19 +102,74 @@ namespace Kopolart.Windows.UI.Forms
             _btnSendOtp.SetBounds(40, 152, 340, 38);
             _btnSendOtp.Click += async (_, _) => await SendOtpAsync();
 
-            _btnRegister.Text = "حساب ندارید؟ ثبت‌نام در کپل‌آرت";
-            _btnRegister.FlatStyle = FlatStyle.Flat;
-            _btnRegister.FlatAppearance.BorderSize = 1;
-            _btnRegister.Cursor = Cursors.Hand;
-            _btnRegister.Font = FontManager.CreateFont(9F, FontStyle.Regular);
-            _btnRegister.SetBounds(40, 200, 340, 34);
-            _btnRegister.Click += (_, _) =>
+            _btnOpenRegister.Text = "حساب ندارید؟ ثبت‌نام سریع";
+            _btnOpenRegister.FlatStyle = FlatStyle.Flat;
+            _btnOpenRegister.FlatAppearance.BorderSize = 1;
+            _btnOpenRegister.Cursor = Cursors.Hand;
+            _btnOpenRegister.Font = FontManager.CreateFont(9F, FontStyle.Regular);
+            _btnOpenRegister.SetBounds(40, 200, 340, 34);
+            _btnOpenRegister.Click += (_, _) => ShowRegisterStep(_txtContact.Text);
+
+            // Step 1.5: Quick Registration
+            _txtRegName.TextAlign = HorizontalAlignment.Center;
+            _txtRegName.MaxLength = 75;
+            _txtRegName.PlaceholderText = "نام و نام خانوادگی (فارسی)";
+            _txtRegName.Font = FontManager.CreateFont(10F, FontStyle.Bold);
+            _txtRegName.SetBounds(40, 102, 340, 32);
+            _txtRegName.Visible = false;
+
+            _txtRegEmail.RightToLeft = RightToLeft.No;
+            _txtRegEmail.TextAlign = HorizontalAlignment.Center;
+            _txtRegEmail.MaxLength = 100;
+            _txtRegEmail.PlaceholderText = "ایمیل (example@email.com)";
+            _txtRegEmail.Font = FontManager.CreateFont(10F, FontStyle.Bold);
+            _txtRegEmail.SetBounds(40, 144, 340, 32);
+            _txtRegEmail.Visible = false;
+
+            _txtRegPhone.RightToLeft = RightToLeft.No;
+            _txtRegPhone.TextAlign = HorizontalAlignment.Center;
+            _txtRegPhone.MaxLength = 15;
+            _txtRegPhone.PlaceholderText = "شماره موبایل اختیاری (09...)";
+            _txtRegPhone.Font = FontManager.CreateFont(10F, FontStyle.Bold);
+            _txtRegPhone.SetBounds(40, 186, 340, 32);
+            _txtRegPhone.Visible = false;
+
+            _chkAcceptTerms.Text = "قوانین و مقررات کپل‌آرت را می‌پذیرم";
+            _chkAcceptTerms.AutoSize = true;
+            _chkAcceptTerms.Font = FontManager.CreateFont(8.8F, FontStyle.Regular);
+            _chkAcceptTerms.Location = new Point(170, 228);
+            _chkAcceptTerms.Visible = false;
+
+            _lnkTerms.Text = "مشاهده قوانین";
+            _lnkTerms.AutoSize = true;
+            _lnkTerms.Font = FontManager.CreateFont(8.6F, FontStyle.Bold);
+            _lnkTerms.Location = new Point(40, 230);
+            _lnkTerms.Visible = false;
+            _lnkTerms.LinkClicked += (_, _) =>
             {
-                try { Process.Start(new ProcessStartInfo(AppConstants.Urls.UserRegister) { UseShellExecute = true }); }
+                try { Process.Start(new ProcessStartInfo(AppConstants.Urls.Terms) { UseShellExecute = true }); }
                 catch { }
             };
 
-            // Step 2
+            _btnRegisterSubmit.Text = "ساخت حساب و ارسال کد تایید";
+            _btnRegisterSubmit.FlatStyle = FlatStyle.Flat;
+            _btnRegisterSubmit.FlatAppearance.BorderSize = 0;
+            _btnRegisterSubmit.Cursor = Cursors.Hand;
+            _btnRegisterSubmit.Font = FontManager.CreateFont(9.5F, FontStyle.Bold);
+            _btnRegisterSubmit.SetBounds(40, 260, 340, 38);
+            _btnRegisterSubmit.Visible = false;
+            _btnRegisterSubmit.Click += async (_, _) => await RegisterSubmitAsync();
+
+            _btnBackToLogin.Text = "بازگشت به ورود";
+            _btnBackToLogin.FlatStyle = FlatStyle.Flat;
+            _btnBackToLogin.FlatAppearance.BorderSize = 1;
+            _btnBackToLogin.Cursor = Cursors.Hand;
+            _btnBackToLogin.Font = FontManager.CreateFont(9F, FontStyle.Regular);
+            _btnBackToLogin.SetBounds(40, 306, 340, 34);
+            _btnBackToLogin.Visible = false;
+            _btnBackToLogin.Click += (_, _) => ShowStepOne();
+
+            // Step 2: OTP
             _lblSentTo.Font = FontManager.CreateFont(8.5F, FontStyle.Regular);
             _lblSentTo.TextAlign = ContentAlignment.MiddleCenter;
             _lblSentTo.SetBounds(24, 92, 372, 22);
@@ -148,7 +222,8 @@ namespace Kopolart.Windows.UI.Forms
             Controls.AddRange(new Control[]
             {
                 _lblTitle, _lblSubtitle,
-                _txtContact, _btnSendOtp, _btnRegister,
+                _txtContact, _btnSendOtp, _btnOpenRegister,
+                _txtRegName, _txtRegEmail, _txtRegPhone, _chkAcceptTerms, _lnkTerms, _btnRegisterSubmit, _btnBackToLogin,
                 _lblSentTo, _txtCode, _btnVerify, _btnResend, _btnChangeContact,
                 _lblStatus
             });
@@ -165,20 +240,26 @@ namespace Kopolart.Windows.UI.Forms
                 _lblTitle.ForeColor = UIConstants.DarkMode.ThemeColor;
                 _lblSubtitle.ForeColor = UIConstants.DarkMode.MenuStripForeColor;
                 _lblSentTo.ForeColor = UIConstants.DarkMode.MenuStripForeColor;
-                _txtContact.BackColor = UIConstants.DarkMode.CardBackgroundDark;
-                _txtContact.ForeColor = Color.White;
-                _txtCode.BackColor = UIConstants.DarkMode.CardBackgroundDark;
-                _txtCode.ForeColor = Color.White;
-                _btnSendOtp.BackColor = UIConstants.DarkMode.ThemeColor;
-                _btnSendOtp.ForeColor = Color.White;
-                _btnVerify.BackColor = UIConstants.DarkMode.ThemeColor;
-                _btnVerify.ForeColor = Color.White;
-                _btnRegister.ForeColor = UIConstants.DarkMode.ThemeColor;
-                _btnRegister.FlatAppearance.BorderColor = Color.FromArgb(100, 100, 100);
-                _btnResend.ForeColor = UIConstants.DarkMode.ThemeColor;
-                _btnResend.FlatAppearance.BorderColor = Color.FromArgb(100, 100, 100);
-                _btnChangeContact.ForeColor = UIConstants.DarkMode.ThemeColor;
-                _btnChangeContact.FlatAppearance.BorderColor = Color.FromArgb(100, 100, 100);
+                _chkAcceptTerms.ForeColor = UIConstants.DarkMode.MenuStripForeColor;
+                _lnkTerms.LinkColor = UIConstants.DarkMode.ThemeColor;
+
+                foreach (var tb in new[] { _txtContact, _txtCode, _txtRegName, _txtRegEmail, _txtRegPhone })
+                {
+                    tb.BackColor = UIConstants.DarkMode.CardBackgroundDark;
+                    tb.ForeColor = Color.White;
+                }
+
+                foreach (var btn in new[] { _btnSendOtp, _btnRegisterSubmit, _btnVerify })
+                {
+                    btn.BackColor = UIConstants.DarkMode.ThemeColor;
+                    btn.ForeColor = Color.White;
+                }
+
+                foreach (var btn in new[] { _btnOpenRegister, _btnBackToLogin, _btnResend, _btnChangeContact })
+                {
+                    btn.ForeColor = UIConstants.DarkMode.ThemeColor;
+                    btn.FlatAppearance.BorderColor = Color.FromArgb(100, 100, 100);
+                }
             }
             else
             {
@@ -186,47 +267,102 @@ namespace Kopolart.Windows.UI.Forms
                 _lblTitle.ForeColor = Color.FromArgb(140, 86, 52);
                 _lblSubtitle.ForeColor = Color.FromArgb(90, 80, 70);
                 _lblSentTo.ForeColor = Color.FromArgb(100, 90, 80);
-                _btnSendOtp.BackColor = Color.FromArgb(140, 86, 52);
-                _btnSendOtp.ForeColor = Color.White;
-                _btnVerify.BackColor = Color.FromArgb(140, 86, 52);
-                _btnVerify.ForeColor = Color.White;
-                _btnRegister.ForeColor = Color.FromArgb(120, 95, 68);
-                _btnRegister.FlatAppearance.BorderColor = Color.FromArgb(180, 160, 140);
-                _btnResend.ForeColor = Color.FromArgb(120, 95, 68);
-                _btnResend.FlatAppearance.BorderColor = Color.FromArgb(180, 160, 140);
-                _btnChangeContact.ForeColor = Color.FromArgb(120, 95, 68);
-                _btnChangeContact.FlatAppearance.BorderColor = Color.FromArgb(180, 160, 140);
+                _chkAcceptTerms.ForeColor = Color.FromArgb(60, 50, 42);
+                _lnkTerms.LinkColor = Color.FromArgb(140, 86, 52);
+
+                foreach (var tb in new[] { _txtContact, _txtCode, _txtRegName, _txtRegEmail, _txtRegPhone })
+                {
+                    tb.BackColor = Color.White;
+                    tb.ForeColor = Color.FromArgb(30, 30, 30);
+                }
+
+                foreach (var btn in new[] { _btnSendOtp, _btnRegisterSubmit, _btnVerify })
+                {
+                    btn.BackColor = Color.FromArgb(140, 86, 52);
+                    btn.ForeColor = Color.White;
+                }
+
+                foreach (var btn in new[] { _btnOpenRegister, _btnBackToLogin, _btnResend, _btnChangeContact })
+                {
+                    btn.ForeColor = Color.FromArgb(120, 95, 68);
+                    btn.FlatAppearance.BorderColor = Color.FromArgb(180, 160, 140);
+                }
             }
+        }
+
+        private void SetPanelsVisible(bool stepOne, bool stepRegister, bool stepOtp)
+        {
+            _txtContact.Visible = stepOne;
+            _btnSendOtp.Visible = stepOne;
+            _btnOpenRegister.Visible = stepOne;
+
+            _txtRegName.Visible = stepRegister;
+            _txtRegEmail.Visible = stepRegister;
+            _txtRegPhone.Visible = stepRegister;
+            _chkAcceptTerms.Visible = stepRegister;
+            _lnkTerms.Visible = stepRegister;
+            _btnRegisterSubmit.Visible = stepRegister;
+            _btnBackToLogin.Visible = stepRegister;
+
+            _lblSentTo.Visible = stepOtp;
+            _txtCode.Visible = stepOtp;
+            _btnVerify.Visible = stepOtp;
+            _btnResend.Visible = stepOtp;
+            _btnChangeContact.Visible = stepOtp;
         }
 
         private void ShowStepOne()
         {
             _resendTimer.Stop();
             _resendSeconds = 0;
-            _txtContact.Visible = true;
-            _btnSendOtp.Visible = true;
-            _btnRegister.Visible = true;
-            _lblSentTo.Visible = false;
-            _txtCode.Visible = false;
-            _btnVerify.Visible = false;
-            _btnResend.Visible = false;
-            _btnChangeContact.Visible = false;
+            ClientSize = new Size(420, 310);
+            _lblStatus.SetBounds(24, 252, 372, 42);
             _lblStatus.Visible = false;
+
+            SetPanelsVisible(stepOne: true, stepRegister: false, stepOtp: false);
+            _lblTitle.Text = "همگام‌سازی ابری کپل‌آرت";
             _lblSubtitle.Text = "برای فعال‌سازی همگام‌سازی خودکار، شماره موبایل یا ایمیل حساب کپل‌آرت خود را وارد کنید.";
             AcceptButton = _btnSendOtp;
         }
 
+        private void ShowRegisterStep(string? prefillContact, string? hintMessage = null)
+        {
+            _resendTimer.Stop();
+            _resendSeconds = 0;
+            ClientSize = new Size(420, 405);
+            _lblStatus.SetBounds(24, 348, 372, 44);
+
+            SetPanelsVisible(stepOne: false, stepRegister: true, stepOtp: false);
+            _lblTitle.Text = "ثبت‌نام سریع در کپل‌آرت";
+            _lblSubtitle.Text = "در چند ثانیه حساب بسازید و همگام‌سازی ابری را فعال کنید.";
+
+            var clean = (prefillContact ?? string.Empty).Trim();
+            if (clean.Contains('@'))
+            {
+                _txtRegEmail.Text = clean;
+            }
+            else if (!string.IsNullOrEmpty(clean))
+            {
+                _txtRegPhone.Text = clean;
+            }
+
+            if (!string.IsNullOrWhiteSpace(hintMessage))
+                ShowStatus(hintMessage, isError: false);
+            else
+                _lblStatus.Visible = false;
+
+            AcceptButton = _btnRegisterSubmit;
+            _txtRegName.Focus();
+        }
+
         private void ShowStepTwo(string? maskedContact, int cooldownSeconds)
         {
-            _txtContact.Visible = false;
-            _btnSendOtp.Visible = false;
-            _btnRegister.Visible = false;
-            _lblSentTo.Visible = true;
-            _txtCode.Visible = true;
+            ClientSize = new Size(420, 310);
+            _lblStatus.SetBounds(24, 252, 372, 42);
+
+            SetPanelsVisible(stepOne: false, stepRegister: false, stepOtp: true);
             _txtCode.Text = string.Empty;
-            _btnVerify.Visible = true;
-            _btnResend.Visible = true;
-            _btnChangeContact.Visible = true;
+            _lblTitle.Text = "تایید کد ۴ رقمی";
             _lblSubtitle.Text = "کد تایید ۴ رقمی ارسال‌شده به حساب خود را وارد کنید.";
             _lblSentTo.Text = string.IsNullOrWhiteSpace(maskedContact)
                 ? "کد تایید ارسال شد."
@@ -272,6 +408,12 @@ namespace Kopolart.Windows.UI.Forms
                 var res = await _cloudSyncService.RequestOtpAsync(_currentContact);
                 if (!res.Succeeded)
                 {
+                    if (res.Status == "not_found")
+                    {
+                        ShowRegisterStep(_currentContact, "حسابی با این مشخصات پیدا نشد؛ در چند ثانیه ثبت‌نام کنید:");
+                        return;
+                    }
+
                     if (res.Status == "cooldown" && res.RemainingSeconds > 0)
                         ShowStepTwo(res.MaskedContact, res.RemainingSeconds);
 
@@ -281,6 +423,68 @@ namespace Kopolart.Windows.UI.Forms
 
                 ShowStepTwo(res.MaskedContact, res.RemainingSeconds);
                 ShowStatus("کد تایید با موفقیت ارسال شد.", isError: false);
+            }
+            finally
+            {
+                SetBusy(false);
+            }
+        }
+
+        private async Task RegisterSubmitAsync()
+        {
+            if (_isBusy) return;
+
+            var name = _txtRegName.Text.Trim();
+            var email = _txtRegEmail.Text.Trim().ToLowerInvariant();
+            var phone = _txtRegPhone.Text.Trim();
+
+            if (name.Length < 3)
+            {
+                ShowStatus("لطفاً نام و نام خانوادگی خود را وارد کنید (حداقل ۳ کاراکتر).", isError: true);
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(email) || !email.Contains('@'))
+            {
+                ShowStatus("لطفاً یک ایمیل معتبر وارد کنید.", isError: true);
+                return;
+            }
+
+            if (!_chkAcceptTerms.Checked)
+            {
+                ShowStatus("پذیرفتن قوانین و مقررات کپل‌آرت الزامی است.", isError: true);
+                return;
+            }
+
+            SetBusy(true);
+            try
+            {
+                var res = await _cloudSyncService.RegisterAsync(name, email, phone, true);
+                if (!res.Succeeded)
+                {
+                    if (res.Status == "cooldown" && res.RemainingSeconds > 0)
+                    {
+                        _currentContact = email;
+                        ShowStepTwo(res.MaskedContact, res.RemainingSeconds);
+                        ShowStatus(res.Message ?? "لطفاً کد ارسال‌شده را وارد کنید.", isError: true);
+                        return;
+                    }
+
+                    if (res.Status == "exists")
+                    {
+                        _txtContact.Text = email;
+                        ShowStepOne();
+                        ShowStatus(res.Message ?? "این حساب قبلاً ثبت شده است. مستقیم با کد تایید وارد شوید.", isError: true);
+                        return;
+                    }
+
+                    ShowStatus(res.Message ?? "ثبت‌نام انجام نشد.", isError: true);
+                    return;
+                }
+
+                _currentContact = email;
+                ShowStepTwo(res.MaskedContact, res.RemainingSeconds);
+                ShowStatus(res.Message ?? "حساب شما ساخته شد و کد تایید ارسال گردید.", isError: false);
             }
             finally
             {
@@ -323,6 +527,7 @@ namespace Kopolart.Windows.UI.Forms
         {
             _isBusy = busy;
             _btnSendOtp.Enabled = !busy;
+            _btnRegisterSubmit.Enabled = !busy;
             _btnVerify.Enabled = !busy;
             _btnResend.Enabled = !busy && _resendSeconds <= 0;
         }

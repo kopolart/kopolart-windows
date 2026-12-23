@@ -7,6 +7,14 @@ namespace Kopolart.Windows.Domain.Models
         public string Contact { get; set; } = string.Empty;
     }
 
+    public sealed class AppAuthRegisterRequest
+    {
+        public string Name { get; set; } = string.Empty;
+        public string Email { get; set; } = string.Empty;
+        public string? PhoneNumber { get; set; }
+        public bool AcceptTerms { get; set; }
+    }
+
     public sealed class AppAuthOtpResponse
     {
         public string Status { get; set; } = string.Empty;
@@ -76,8 +84,12 @@ namespace Kopolart.Windows.Domain.Models
         public string? AccessToken { get; set; }
         public bool AutoSyncEnabled { get; set; }
         public string? AccountLabel { get; set; }
+        public int UserId { get; set; }
+        public string? DisplayName { get; set; }
         public DateTime? LastSyncUtc { get; set; }
         public string? LastSyncHash { get; set; }
+        public DateTime? LoginNudgeLastUtc { get; set; }
+        public bool LoginNudgeDismissed { get; set; }
     }
 
     public sealed record CloudOtpRequestResult(

@@ -13,18 +13,32 @@ namespace Kopolart.Windows.UI.Forms
         private readonly string _caption;
         private readonly MessageBoxButtons _buttons;
         private readonly MessageBoxIcon _icon;
+        private readonly string? _customYesText;
+        private readonly string? _customNoText;
+        private readonly string? _customCancelText;
 
         private Label lblMessage = null!;
         private Panel pnlButtons = null!;
         private Panel pnlIcon = null!;
 
-        private CustomMessageBox(string text, string caption, MessageBoxButtons buttons, MessageBoxIcon icon, bool isDark)
+        private CustomMessageBox(
+            string text,
+            string caption,
+            MessageBoxButtons buttons,
+            MessageBoxIcon icon,
+            bool isDark,
+            string? customYesText = null,
+            string? customNoText = null,
+            string? customCancelText = null)
             : base(isDark)
         {
             _text = text;
             _caption = caption;
             _buttons = buttons;
             _icon = icon;
+            _customYesText = customYesText;
+            _customNoText = customNoText;
+            _customCancelText = customCancelText;
 
             InitializeComponent();
             InitializeTheme();
@@ -144,13 +158,13 @@ namespace Kopolart.Windows.UI.Forms
             string okText = TextManager.GetString("OK");
             if (string.IsNullOrEmpty(okText) || okText == "OK") okText = "تایید";
 
-            string cancelText = TextManager.GetString("Cancel");
+            string cancelText = !string.IsNullOrEmpty(_customCancelText) ? _customCancelText : TextManager.GetString("Cancel");
             if (string.IsNullOrEmpty(cancelText)) cancelText = "لغو";
 
-            string yesText = TextManager.GetString("Yes");
+            string yesText = !string.IsNullOrEmpty(_customYesText) ? _customYesText : TextManager.GetString("Yes");
             if (string.IsNullOrEmpty(yesText)) yesText = "بله";
 
-            string noText = TextManager.GetString("No");
+            string noText = !string.IsNullOrEmpty(_customNoText) ? _customNoText : TextManager.GetString("No");
             if (string.IsNullOrEmpty(noText)) noText = "خیر";
 
             switch (_buttons)
@@ -195,12 +209,14 @@ namespace Kopolart.Windows.UI.Forms
 
         private Button CreateButton(string text, DialogResult result, Font font, bool isPrimary)
         {
+            var measured = TextRenderer.MeasureText(text, font);
+            int width = Math.Max(88, measured.Width + 28);
             var btn = new Button
             {
                 Text = text,
                 DialogResult = result,
                 Font = font,
-                Size = new Size(88, 32),
+                Size = new Size(width, 32),
                 Cursor = Cursors.Hand,
                 FlatStyle = FlatStyle.Flat
             };
@@ -367,14 +383,23 @@ namespace Kopolart.Windows.UI.Forms
         {
             using (var dialog = new CustomMessageBox(text, caption, buttons, icon, isDark))
             {
-                if (owner != null)
-                {
-                    return dialog.ShowDialog(owner);
-                }
-                else
-                {
-                    return dialog.ShowDialog();
-                }
+                return owner != null ? dialog.ShowDialog(owner) : dialog.ShowDialog();
+            }
+        }
+
+        public static DialogResult ShowChoice(
+            IWin32Window? owner,
+            string text,
+            string caption,
+            string primaryText,
+            string secondaryText,
+            string cancelText,
+            MessageBoxIcon icon,
+            bool isDark)
+        {
+            using (var dialog = new CustomMessageBox(text, caption, MessageBoxButtons.YesNoCancel, icon, isDark, primaryText, secondaryText, cancelText))
+            {
+                return owner != null ? dialog.ShowDialog(owner) : dialog.ShowDialog();
             }
         }
 

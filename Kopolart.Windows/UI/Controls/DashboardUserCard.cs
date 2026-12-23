@@ -33,7 +33,7 @@ namespace Kopolart.Windows.UI.Controls
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
         public UserInfo? User => _user;
 
-        public bool IsLoggedIn => _user != null && _user.UserId > 0 && !string.IsNullOrWhiteSpace(_user.Name);
+        public bool IsLoggedIn => _user != null && _user.UserId != 0 && !string.IsNullOrWhiteSpace(_user.Name);
 
         public event EventHandler? UserProfileRequested;
         public event EventHandler? LoginRequested;
