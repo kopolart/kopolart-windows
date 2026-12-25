@@ -4,7 +4,6 @@ namespace Kopolart.Windows.Domain.Models
     {
         public string Version { get; set; } = string.Empty;
         public string Url { get; set; } = string.Empty;
-        public string Sha256 { get; set; } = string.Empty;
         public string Date { get; set; } = string.Empty;
         public string ReleaseNotes { get; set; } = string.Empty;
         public System.Collections.Generic.List<UpdateReleaseItem> Updates { get; set; } = new();

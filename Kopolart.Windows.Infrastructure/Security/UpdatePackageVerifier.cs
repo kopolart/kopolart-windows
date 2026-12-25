@@ -2,7 +2,6 @@ using Kopolart.Windows.Application.Interfaces;
 using System;
 using System.Diagnostics;
 using System.IO;
-using System.Security.Cryptography;
 
 namespace Kopolart.Windows.Infrastructure.Security
 {
@@ -11,7 +10,7 @@ namespace Kopolart.Windows.Infrastructure.Security
         // Single-file bundle is normally > 15MB; anything under 1MB is corrupt or an error page
         private const long MinimumPackageSizeBytes = 1024 * 1024;
 
-        public bool ValidatePackage(string filePath, string? expectedSha256 = null)
+        public bool ValidatePackage(string filePath)
         {
             if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath)) return false;
 
@@ -24,17 +23,6 @@ namespace Kopolart.Windows.Infrastructure.Security
 
             try
             {
-                if (!string.IsNullOrWhiteSpace(expectedSha256))
-                {
-                    using var stream = File.OpenRead(filePath);
-                    var actualHash = Convert.ToHexString(SHA256.HashData(stream));
-                    if (!string.Equals(actualHash, expectedSha256.Trim(), StringComparison.OrdinalIgnoreCase))
-                    {
-                        Debug.WriteLine($"Update validation failed: SHA-256 mismatch for {filePath}");
-                        return false;
-                    }
-                }
-
                 var versionInfo = FileVersionInfo.GetVersionInfo(filePath);
                 bool matchesCompanyOrProduct =
                     string.Equals(versionInfo.ProductName, "Kopolart", StringComparison.OrdinalIgnoreCase) ||

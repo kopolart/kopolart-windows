@@ -6,7 +6,7 @@
 
 **The KopolArt experience on your desktop — a native browser shell, dashboard, download manager and wallpaper tools for [kopolart.ir](https://kopolart.ir).**
 
-![Version](https://img.shields.io/badge/version-1.6.2-C0261F?style=flat-square)
+![Version](https://img.shields.io/badge/version-1.6.4-C0261F?style=flat-square)
 ![Platform](https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0078D4?style=flat-square&logo=windows&logoColor=white)
 ![.NET](https://img.shields.io/badge/.NET%2011-WinForms%20%2B%20WebView2-512BD4?style=flat-square&logo=dotnet&logoColor=white)
 ![License](https://img.shields.io/badge/license-MIT-2b7489?style=flat-square)
@@ -107,7 +107,7 @@ KopolArt for Windows is a real desktop client: native windows, native dialogs an
 
 ### Data and privacy
 
-- **Backup and restore** of settings, bookmarks, history and downloads to a portable file.
+- **Backup, restore & optional Cloud Sync**: portable JSON export/import plus opt-in KopolArt Cloud Sync (in-app OTP sign-in/sign-up) for settings, bookmarks, history and downloads.
 - **Import with a merge strategy** so restored data never silently overwrites newer work.
 - **Atomic settings storage** — an interrupted write can never leave a corrupt configuration.
 - **Cache and data controls**: clear cache, clear cookies, clear everything, and optionally clear cache on exit.
@@ -162,7 +162,7 @@ The published source ships **Estedad** (SIL Open Font License 1.1). If the comme
 
 | | |
 | --- | --- |
-| Version | 1.6.2 |
+| Version | 1.6.4 |
 | Executable | `kopolart-win-x64.exe` |
 | Target | .NET 11, Windows 10 1809+ x64 |
 

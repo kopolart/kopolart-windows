@@ -53,8 +53,10 @@ namespace Kopolart.Windows.UI.Controls
         private SearchSuggestionsPopupControl? _suggestionsControl;
         private ToolStripControlHost? _suggestionsHost;
 
-        // Static thumbnail cache to prevent duplicate image downloads across suggestion refreshes
+        // Static bounded thumbnail cache with in-flight deduplication to prevent duplicate downloads and GDI+ leaks
         private static readonly ConcurrentDictionary<string, Image> ThumbnailCache = new(StringComparer.OrdinalIgnoreCase);
+        private static readonly ConcurrentQueue<string> ThumbnailOrder = new();
+        private static readonly ConcurrentDictionary<string, byte> InFlightDownloads = new(StringComparer.OrdinalIgnoreCase);
         private static readonly HttpClient ImageHttpClient = new() { Timeout = TimeSpan.FromSeconds(5) };
 
         // Events
@@ -1342,10 +1344,16 @@ namespace Kopolart.Windows.UI.Controls
                 {
                     if (ThumbnailCache.TryGetValue(item.FullImageUrl, out var cachedImg))
                     {
-                        var oldClip = g.Clip;
-                        g.SetClip(thumbPath);
-                        g.DrawImage(cachedImg, rect);
-                        g.Clip = oldClip;
+                        var state = g.Save();
+                        try
+                        {
+                            g.SetClip(thumbPath);
+                            g.DrawImage(cachedImg, rect);
+                        }
+                        finally
+                        {
+                            g.Restore(state);
+                        }
                         drawnImage = true;
                     }
                     else
@@ -1375,6 +1383,7 @@ namespace Kopolart.Windows.UI.Controls
             private void QueueImageDownload(string url)
             {
                 if (string.IsNullOrWhiteSpace(url) || ThumbnailCache.ContainsKey(url)) return;
+                if (!InFlightDownloads.TryAdd(url, 0)) return;
 
                 Task.Run(async () =>
                 {
@@ -1397,21 +1406,50 @@ namespace Kopolart.Windows.UI.Controls
                             sg.DrawImage(srcImg, 0, 0, 80, 80);
                         }
 
-                        if (ThumbnailCache.Count > 100)
+                        if (!ThumbnailCache.TryAdd(url, scaled))
                         {
-                            ThumbnailCache.Clear();
+                            scaled.Dispose();
+                            return;
                         }
 
-                        ThumbnailCache[url] = scaled;
+                        ThumbnailOrder.Enqueue(url);
+
+                        // Evict oldest entries cleanly on UI thread so OnPaint never draws a disposed Bitmap
+                        var evicted = new List<Image>();
+                        while (ThumbnailCache.Count > 100 && ThumbnailOrder.TryDequeue(out var oldestKey))
+                        {
+                            if (ThumbnailCache.TryRemove(oldestKey, out var oldImg))
+                            {
+                                evicted.Add(oldImg);
+                            }
+                        }
 
                         if (!IsDisposed && IsHandleCreated)
                         {
-                            BeginInvoke(new Action(Invalidate));
+                            BeginInvoke(new Action(() =>
+                            {
+                                Invalidate();
+                                foreach (var oldImg in evicted)
+                                {
+                                    oldImg.Dispose();
+                                }
+                            }));
+                        }
+                        else
+                        {
+                            foreach (var oldImg in evicted)
+                            {
+                                oldImg.Dispose();
+                            }
                         }
                     }
                     catch
                     {
                         // Ignore thumbnail download errors safely
+                    }
+                    finally
+                    {
+                        InFlightDownloads.TryRemove(url, out _);
                     }
                 });
             }

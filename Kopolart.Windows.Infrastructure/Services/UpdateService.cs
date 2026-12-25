@@ -75,17 +75,12 @@ namespace Kopolart.Windows.Infrastructure.Services
                 info.Url = urlProp.GetString() ?? string.Empty;
             }
 
-            if (root.TryGetProperty("sha256", out var sha256Prop))
-            {
-                info.Sha256 = sha256Prop.GetString()?.Trim() ?? string.Empty;
-            }
-
             if (root.TryGetProperty("date", out var topDateProp))
             {
                 info.Date = topDateProp.GetString() ?? string.Empty;
             }
 
-            if (string.IsNullOrWhiteSpace(info.Url))
+            if (string.IsNullOrWhiteSpace(info.Url) || !IsTrustedUpdateUrl(info.Url))
             {
                 info.Url = AppConstants.Urls.FallbackDownloadUrl;
             }
@@ -194,6 +189,19 @@ namespace Kopolart.Windows.Infrastructure.Services
             }
 
             return info;
+        }
+
+        private static bool IsTrustedUpdateUrl(string url)
+        {
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var uri))
+                return false;
+
+            if (!string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            var host = uri.Host.TrimEnd('.');
+            return host.Equals("kopolart.ir", StringComparison.OrdinalIgnoreCase)
+                || host.EndsWith(".kopolart.ir", StringComparison.OrdinalIgnoreCase);
         }
     }
 }

@@ -20,6 +20,19 @@ namespace Kopolart.Windows.Infrastructure.Services
         /// Uses an infinite overall timeout with a per-read inactivity timeout so slow
         /// connections do not abort at 30s, and cleans up partial files on failure/cancel.
         /// </summary>
+        private static bool IsTrustedDownloadUrl(string? url)
+        {
+            if (string.IsNullOrWhiteSpace(url) || !Uri.TryCreate(url, UriKind.Absolute, out var uri))
+                return false;
+
+            if (!string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            var host = uri.Host.TrimEnd('.');
+            return host.Equals("kopolart.ir", StringComparison.OrdinalIgnoreCase)
+                || host.EndsWith(".kopolart.ir", StringComparison.OrdinalIgnoreCase);
+        }
+
         public async Task DownloadFileAsync(
             string url,
             string outputPath,
@@ -28,11 +41,44 @@ namespace Kopolart.Windows.Infrastructure.Services
         {
             try
             {
-                using var response = await _httpClient.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-                response.EnsureSuccessStatusCode();
+                if (!IsTrustedDownloadUrl(url))
+                {
+                    throw new InvalidOperationException("Untrusted update download URL blocked.");
+                }
 
-                var totalBytes = response.Content.Headers.ContentLength;
-                await using var source = await response.Content.ReadAsStreamAsync(cancellationToken);
+                var currentUrl = url;
+                HttpResponseMessage? response = null;
+                for (int hop = 0; hop <= 5; hop++)
+                {
+                    if (!IsTrustedDownloadUrl(currentUrl))
+                    {
+                        throw new InvalidOperationException("Untrusted redirect URL blocked.");
+                    }
+
+                    response = await _httpClient.GetAsync(currentUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+                    if ((int)response.StatusCode is 301 or 302 or 303 or 307 or 308 && response.Headers.Location != null)
+                    {
+                        var nextUri = response.Headers.Location.IsAbsoluteUri
+                            ? response.Headers.Location
+                            : new Uri(new Uri(currentUrl), response.Headers.Location);
+                        response.Dispose();
+                        response = null;
+                        currentUrl = nextUri.AbsoluteUri;
+                        continue;
+                    }
+                    break;
+                }
+
+                if (response == null)
+                {
+                    throw new InvalidOperationException("Too many redirects while downloading update.");
+                }
+
+                using var finalResponse = response;
+                finalResponse.EnsureSuccessStatusCode();
+
+                var totalBytes = finalResponse.Content.Headers.ContentLength;
+                await using var source = await finalResponse.Content.ReadAsStreamAsync(cancellationToken);
                 await using var file = new FileStream(outputPath, FileMode.Create, FileAccess.Write, FileShare.None);
 
                 var buffer = new byte[81920]; // 80 KB buffer for efficient I/O

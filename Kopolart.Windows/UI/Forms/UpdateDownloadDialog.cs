@@ -16,7 +16,6 @@ namespace Kopolart.Windows.UI.Forms
     {
         private readonly string _downloadUrl;
         private readonly string _expectedVersion;
-        private readonly string? _expectedSha256;
         private readonly IDownloadService _downloadService;
         private readonly IUpdatePackageVerifier _packageVerifier;
         private CancellationTokenSource? _cts;
@@ -31,13 +30,11 @@ namespace Kopolart.Windows.UI.Forms
             string expectedVersion,
             bool isDark,
             IDownloadService downloadService,
-            IUpdatePackageVerifier packageVerifier,
-            string? expectedSha256 = null)
+            IUpdatePackageVerifier packageVerifier)
             : base(isDark)
         {
             _downloadUrl = downloadUrl;
             _expectedVersion = expectedVersion ?? string.Empty;
-            _expectedSha256 = expectedSha256;
             _downloadService = downloadService ?? throw new ArgumentNullException(nameof(downloadService));
             _packageVerifier = packageVerifier ?? throw new ArgumentNullException(nameof(packageVerifier));
 
@@ -179,8 +176,8 @@ namespace Kopolart.Windows.UI.Forms
                     return;
                 }
 
-                // Validate downloaded file integrity and metadata before launching file swap
-                if (!_packageVerifier.ValidatePackage(tempNewExe, _expectedSha256))
+                // Validate downloaded file size, metadata, and Authenticode signature (when signed) before swap
+                if (!_packageVerifier.ValidatePackage(tempNewExe))
                 {
                     TryDeleteFile(tempNewExe);
                     throw new InvalidOperationException("Downloaded update failed integrity verification.");
@@ -236,20 +233,18 @@ namespace Kopolart.Windows.UI.Forms
                     requiresElevation = true;
                 }
 
-                var scriptPath = Path.Combine(Path.GetTempPath(), $"kopolart-update-{Guid.NewGuid():N}.ps1");
-                File.WriteAllText(
-                    scriptPath,
-                    BuildSwapScript(currentExe, tempNewExe),
-                    new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+                // Run the swap script inline via -EncodedCommand (no writable .ps1 file in %TEMP%!)
+                string script = BuildSwapScript(currentExe, tempNewExe);
+                string encodedScript = Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(script));
 
                 Process.Start(new ProcessStartInfo
                 {
                     FileName = "powershell.exe",
-                    Arguments = $"-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File \"{scriptPath}\"",
+                    Arguments = $"-NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand {encodedScript}",
                     CreateNoWindow = !requiresElevation,
                     UseShellExecute = requiresElevation,
                     Verb = requiresElevation ? "runas" : "",
-                    WorkingDirectory = Path.GetTempPath()
+                    WorkingDirectory = Environment.SystemDirectory
                 });
 
                 System.Windows.Forms.Application.Exit();
@@ -289,7 +284,6 @@ namespace Kopolart.Windows.UI.Forms
                 "if (-not $swappedOld) {",
                 "    if (Test-Path -LiteralPath $currentExe) { Start-Process -FilePath $currentExe }",
                 "    if (Test-Path -LiteralPath $tempNewExe) { Remove-Item -LiteralPath $tempNewExe -Force }",
-                "    Remove-Item -LiteralPath $MyInvocation.MyCommand.Path -Force",
                 "    exit",
                 "}",
                 "$swappedNew = $false",
@@ -304,7 +298,6 @@ namespace Kopolart.Windows.UI.Forms
                 "    }",
                 "    if (Test-Path -LiteralPath $currentExe) { Start-Process -FilePath $currentExe }",
                 "    if (Test-Path -LiteralPath $tempNewExe) { Remove-Item -LiteralPath $tempNewExe -Force }",
-                "    Remove-Item -LiteralPath $MyInvocation.MyCommand.Path -Force",
                 "    exit",
                 "}",
                 "if (Test-Path -LiteralPath $backupExe) {",
@@ -314,7 +307,6 @@ namespace Kopolart.Windows.UI.Forms
                 "if (Test-Path -LiteralPath $tempNewExe) {",
                 "    Remove-Item -LiteralPath $tempNewExe -Force",
                 "}",
-                "Remove-Item -LiteralPath $MyInvocation.MyCommand.Path -Force",
                 "");
         }
 

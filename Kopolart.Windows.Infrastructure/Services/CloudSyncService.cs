@@ -16,7 +16,7 @@ using System.Threading.Tasks;
 
 namespace Kopolart.Windows.Infrastructure.Services
 {
-    public sealed class CloudSyncService : ICloudSyncService
+    public sealed class CloudSyncService : ICloudSyncService, IDisposable
     {
         private const string AppKey = "kopolart-windows";
         private const int NudgeIntervalDays = 7;
@@ -33,7 +33,9 @@ namespace Kopolart.Windows.Infrastructure.Services
         private readonly IDataBackupService _backupService;
         private readonly string _authFilePath;
         private readonly SemaphoreSlim _syncLock = new(1, 1);
+        private readonly object _debounceLock = new();
         private CancellationTokenSource? _debounceCts;
+        private bool _disposed;
         private CloudAuthLocalState _state;
         private bool _isApplyingRemote;
 
@@ -334,17 +336,26 @@ namespace Kopolart.Windows.Infrastructure.Services
             if (_isApplyingRemote || !AutoSyncEnabled)
                 return;
 
-            _debounceCts?.Cancel();
-            _debounceCts?.Dispose();
-            var cts = new CancellationTokenSource();
-            _debounceCts = cts;
+            CancellationTokenSource newCts;
+            CancellationToken token;
+            lock (_debounceLock)
+            {
+                if (_disposed)
+                    return;
+
+                var prev = _debounceCts;
+                newCts = new CancellationTokenSource();
+                _debounceCts = newCts;
+                token = newCts.Token;
+                try { prev?.Cancel(); } catch (ObjectDisposedException) { }
+            }
 
             _ = Task.Run(async () =>
             {
                 try
                 {
-                    await Task.Delay(AutoSyncDebounce, cts.Token).ConfigureAwait(false);
-                    if (!cts.IsCancellationRequested && AutoSyncEnabled)
+                    await Task.Delay(AutoSyncDebounce, token).ConfigureAwait(false);
+                    if (!token.IsCancellationRequested && AutoSyncEnabled)
                     {
                         await SyncNowAsync(silent: true).ConfigureAwait(false);
                     }
@@ -357,7 +368,33 @@ namespace Kopolart.Windows.Infrastructure.Services
                 {
                     Debug.WriteLine($"[CloudSync] AutoSync error: {ex.Message}");
                 }
+                finally
+                {
+                    lock (_debounceLock)
+                    {
+                        if (ReferenceEquals(_debounceCts, newCts))
+                            _debounceCts = null;
+                    }
+                    newCts.Dispose();
+                }
             });
+        }
+
+        public void Dispose()
+        {
+            CancellationTokenSource? pending;
+            lock (_debounceLock)
+            {
+                if (_disposed)
+                    return;
+
+                _disposed = true;
+                pending = _debounceCts;
+                _debounceCts = null;
+            }
+
+            try { pending?.Cancel(); } catch (ObjectDisposedException) { }
+            _syncLock.Dispose();
         }
 
         private async Task<AppSyncMetaResponse> CheckMetaAsync()
@@ -414,7 +451,10 @@ namespace Kopolart.Windows.Infrastructure.Services
 
         private void ClearLocalSession()
         {
-            _debounceCts?.Cancel();
+            lock (_debounceLock)
+            {
+                try { _debounceCts?.Cancel(); } catch (ObjectDisposedException) { }
+            }
             bool nudgeDismissed = _state.LoginNudgeDismissed;
             DateTime? nudgeLastUtc = _state.LoginNudgeLastUtc;
             _state = new CloudAuthLocalState
