@@ -21,6 +21,10 @@ namespace Kopolart.Windows.Application.Interfaces
         Task SetAutoSyncEnabledAsync(bool enabled);
         Task<CloudSyncActionResult> SyncNowAsync(bool silent = false);
         Task<CloudSyncActionResult> RestoreFromCloudAsync(DataImportMode mode);
+        Task<string?> RequestWebSsoUrlAsync(string? targetUrl);
+        Task<bool> TryAdoptWebSessionAsync(int observedWebUserId, string? cookieHeader);
+        bool ShouldAttemptAutoWebSso(int currentWebUserId);
+        void MarkAutoWebSsoAttempted(int userId);
         Task SignOutAsync();
         void ScheduleAutoSync();
         bool ShouldShowLoginNudge(int sessionCount);

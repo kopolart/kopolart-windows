@@ -13,5 +13,7 @@ namespace Kopolart.Windows.Application.Interfaces
         Task InstallRuntimeAsync(IProgress<int> progress, Action<string>? statusCallback);
         long GetCacheSizeBytes();
         Task<string?> GetCookieValueAsync(object? webView, string cookieName, string? url = null);
+        Task<string?> GetCookieHeaderAsync(object? webView, string url);
+        Task ClearAuthCookiesAsync(object? webView);
     }
 }

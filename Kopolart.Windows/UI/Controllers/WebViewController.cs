@@ -40,6 +40,7 @@ namespace Kopolart.Windows.UI.Controllers
         public event EventHandler? PageClicked;
 
         public Func<Keys, bool>? AcceleratorKeyHandler { get; set; }
+        public Func<string, Task<string>>? InitialUrlResolver { get; set; }
         public WebView2? WebView => _webView;
         public IAppVisitTrackerService? AppVisitTrackerService => _appVisitTrackerService;
 
@@ -139,6 +140,20 @@ namespace Kopolart.Windows.UI.Controllers
                         startUrl = lastUrl;
                     }
                 }
+
+                if (InitialUrlResolver != null)
+                {
+                    try
+                    {
+                        startUrl = await InitialUrlResolver(startUrl).ConfigureAwait(true);
+                    }
+                    catch (Exception ex)
+                    {
+                        Debug.WriteLine($"InitialUrlResolver failed: {ex.Message}");
+                    }
+                }
+
+                cancellationToken.ThrowIfCancellationRequested();
 
                 if (_webView.CoreWebView2 != null)
                 {
@@ -309,7 +324,7 @@ namespace Kopolart.Windows.UI.Controllers
             {
                 _offlineCoordinator.IsShowingOfflinePage = false;
                 var currentUrl = _webView?.Source?.ToString();
-                if (!string.IsNullOrWhiteSpace(currentUrl))
+                if (!string.IsNullOrWhiteSpace(currentUrl) && !IsTransientAuthUrl(currentUrl))
                 {
                     _settingsManager.AddToHistory(DocumentTitle, currentUrl);
                     _ = _appVisitTrackerService?.TrackBrowseVisitAsync(_webView, currentUrl);
@@ -319,6 +334,17 @@ namespace Kopolart.Windows.UI.Controllers
             }
 
             NavigationCompleted?.Invoke(this, e);
+        }
+
+        public static bool IsTransientAuthUrl(string? url)
+        {
+            if (string.IsNullOrWhiteSpace(url) || !Uri.TryCreate(url, UriKind.Absolute, out var uri))
+                return false;
+
+            var host = uri.Host.TrimEnd('.');
+            bool isKopolArt = host.Equals(AppConstants.Urls.Domain, StringComparison.OrdinalIgnoreCase) ||
+                              host.EndsWith("." + AppConstants.Urls.Domain, StringComparison.OrdinalIgnoreCase);
+            return isKopolArt && uri.AbsolutePath.StartsWith("/auth/app-sso", StringComparison.OrdinalIgnoreCase);
         }
 
         private async void OnCoreWebView2InitializationCompleted(object? sender, CoreWebView2InitializationCompletedEventArgs e)

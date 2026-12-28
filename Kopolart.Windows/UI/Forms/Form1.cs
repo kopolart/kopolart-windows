@@ -52,6 +52,7 @@ namespace Kopolart.Windows.UI.Forms
         private DownloadTrayBar? _downloadTrayBar;
         private bool _isDashboardVisible = true;
         private string? _pendingNavigationUrl;
+        private int _lastObservedWebUserId;
 
         // Single-responsibility coordinators
         private readonly KeyDeduplicator _keyDeduplicator = new();
@@ -108,7 +109,10 @@ namespace Kopolart.Windows.UI.Forms
             _userService.UserInfoChanged += OnUserInfoChanged;
             _cloudSyncService.StateChanged += OnCloudSyncStateChanged;
 
-            _webViewController = new WebViewController(_webViewService, _settingsManager, appVisitTrackerService);
+            _webViewController = new WebViewController(_webViewService, _settingsManager, appVisitTrackerService)
+            {
+                InitialUrlResolver = ResolveBrowserUrlWithSsoAsync
+            };
             _usageTracker = new UsageTrackerService(_settingsManager, _sessionStartTime);
             _milestoneService = new MilestoneService(_settingsManager, _sessionStartTime, _usageTracker);
             _sessionManager = new UserSessionManager(_settingsManager, _sessionStartTime);
@@ -187,7 +191,7 @@ namespace Kopolart.Windows.UI.Forms
                     _navBar?.RebuildBookmarksMenu();
                     _navBar?.UpdateBookmarkButtonState();
                     _dashboardView?.RefreshMetrics();
-                    _dashboardView?.UpdateUserInfo(_userService.CurrentUser);
+                    RefreshDashboardUserCard();
                 });
 
             _downloadCoordinator = new WebViewDownloadCoordinator(
@@ -239,12 +243,13 @@ namespace Kopolart.Windows.UI.Forms
 
             _webViewController.InitializationCompleted += async (s, e) =>
             {
-                await _userService.RefreshUserInfoAsync(_webViewController.WebView);
+                var webUser = await _userService.RefreshUserInfoAsync(_webViewController.WebView);
+                _lastObservedWebUserId = (int)(webUser?.UserId ?? 0);
                 if (!string.IsNullOrWhiteSpace(_pendingNavigationUrl))
                 {
                     var url = _pendingNavigationUrl;
                     _pendingNavigationUrl = null;
-                    _webViewController.WebView?.CoreWebView2?.Navigate(url);
+                    await NavigateWebViewWithSsoAsync(url);
                 }
             };
 
@@ -252,7 +257,7 @@ namespace Kopolart.Windows.UI.Forms
             {
                 if (e.IsSuccess)
                 {
-                    await _userService.RefreshUserInfoAsync(_webViewController.WebView);
+                    await SyncAuthStateAfterNavigationAsync();
                 }
             };
 
@@ -743,6 +748,91 @@ namespace Kopolart.Windows.UI.Forms
             loaderView.CustomUserName = _userService.GetDisplayName();
         }
 
+        private async Task<string> ResolveBrowserUrlWithSsoAsync(string targetUrl)
+        {
+            if (string.IsNullOrWhiteSpace(targetUrl) || WebViewController.IsTransientAuthUrl(targetUrl))
+                return targetUrl;
+
+            if (!Uri.TryCreate(targetUrl, UriKind.Absolute, out var uri) ||
+                !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+            {
+                return targetUrl;
+            }
+
+            var host = uri.Host.TrimEnd('.');
+            bool isKopolArt = host.Equals(AppConstants.Urls.Domain, StringComparison.OrdinalIgnoreCase) ||
+                              host.EndsWith("." + AppConstants.Urls.Domain, StringComparison.OrdinalIgnoreCase);
+            if (!isKopolArt)
+                return targetUrl;
+
+            int currentWebUserId = 0;
+            if (_webViewController.WebView?.CoreWebView2 != null)
+            {
+                var webUser = await _userService.RefreshUserInfoAsync(_webViewController.WebView);
+                currentWebUserId = (int)(webUser?.UserId ?? 0);
+                _lastObservedWebUserId = currentWebUserId;
+            }
+
+            if (_cloudSyncService.ShouldAttemptAutoWebSso(currentWebUserId))
+            {
+                _cloudSyncService.MarkAutoWebSsoAttempted(_cloudSyncService.UserId);
+                var ssoUrl = await _cloudSyncService.RequestWebSsoUrlAsync(targetUrl);
+                if (!string.IsNullOrWhiteSpace(ssoUrl))
+                {
+                    return ssoUrl;
+                }
+            }
+
+            return targetUrl;
+        }
+
+        private async Task NavigateWebViewWithSsoAsync(string targetUrl)
+        {
+            var resolvedUrl = await ResolveBrowserUrlWithSsoAsync(targetUrl);
+            if (IsDisposed || !IsHandleCreated)
+                return;
+
+            _webViewController.WebView?.CoreWebView2?.Navigate(resolvedUrl);
+        }
+
+        private async Task SyncAuthStateAfterNavigationAsync()
+        {
+            var currentUrl = _webViewController.WebView?.Source?.ToString();
+            if (WebViewController.IsTransientAuthUrl(currentUrl))
+                return;
+
+            var webUser = await _userService.RefreshUserInfoAsync(_webViewController.WebView);
+            int currentWebUserId = (int)(webUser?.UserId ?? 0);
+            int previousWebUserId = _lastObservedWebUserId;
+            _lastObservedWebUserId = currentWebUserId;
+
+            if (string.IsNullOrWhiteSpace(currentUrl) ||
+                !Uri.TryCreate(currentUrl, UriKind.Absolute, out var uri))
+            {
+                return;
+            }
+
+            var host = uri.Host.TrimEnd('.');
+            bool isKopolArt = host.Equals(AppConstants.Urls.Domain, StringComparison.OrdinalIgnoreCase) ||
+                              host.EndsWith("." + AppConstants.Urls.Domain, StringComparison.OrdinalIgnoreCase);
+            if (!isKopolArt)
+                return;
+
+            if (currentWebUserId > 0)
+            {
+                if (!_cloudSyncService.IsSignedIn || _cloudSyncService.UserId != currentWebUserId)
+                {
+                    var cookieHeader = await _webViewService.GetCookieHeaderAsync(_webViewController.WebView, AppConstants.Urls.MainUrl);
+                    await _cloudSyncService.TryAdoptWebSessionAsync(currentWebUserId, cookieHeader);
+                }
+            }
+            else if (previousWebUserId > 0 && _cloudSyncService.IsSignedIn)
+            {
+                // User logged out inside WebView2; mirror logout to Cloud Sync so SSO won't silently re-login.
+                await _cloudSyncService.SignOutAsync();
+            }
+        }
+
         private async void OpenCloudLoginDialog(bool startOnRegister)
         {
             using var loginDialog = new CloudLoginDialog(_cloudSyncService, IsDarkMode, startOnRegister);
@@ -844,8 +934,8 @@ namespace Kopolart.Windows.UI.Forms
             _dashboardView.BringToFront();
             _dashboardView.RefreshMetrics();
             _dashboardView.RefreshRecentSearches();
+            RefreshDashboardUserCard();
             _ = _userService.RefreshUserInfoAsync(_webViewController.WebView);
-            _dashboardView.UpdateUserInfo(_userService.CurrentUser);
             _navBar.UpdateNavButtons();
             UpdateWindowTitle();
         }
@@ -867,12 +957,22 @@ namespace Kopolart.Windows.UI.Forms
             {
                 if (_webViewController.WebView?.CoreWebView2 != null)
                 {
-                    _webViewController.WebView.CoreWebView2.Navigate(targetUrl);
+                    _ = NavigateWebViewWithSsoAsync(targetUrl);
                 }
                 else
                 {
                     _pendingNavigationUrl = targetUrl;
                 }
+            }
+            else if (_webViewController.WebView?.CoreWebView2 != null &&
+                     _cloudSyncService.ShouldAttemptAutoWebSso(_lastObservedWebUserId))
+            {
+                var currentUrl = _webViewController.WebView.Source?.ToString();
+                if (string.IsNullOrWhiteSpace(currentUrl) || WebViewController.IsTransientAuthUrl(currentUrl))
+                {
+                    currentUrl = AppConstants.Urls.MainUrl;
+                }
+                _ = NavigateWebViewWithSsoAsync(currentUrl);
             }
 
             if (_retryHandler.IsInitialLoad)
@@ -962,7 +1062,8 @@ namespace Kopolart.Windows.UI.Forms
                 _themeCoordinator.IsDarkMode,
                 _backupCoordinator,
                 () => _postNotificationService.ShowTest(),
-                _cloudSyncService);
+                _cloudSyncService,
+                _userService);
             if (settingsDialog.ShowDialog(this) == DialogResult.OK)
             {
                 _dashboardView?.RefreshMetrics();
@@ -982,6 +1083,8 @@ namespace Kopolart.Windows.UI.Forms
             if (disposing)
             {
                 SystemAccessibility.Changed -= OnSystemAccessibilityChanged;
+                _cloudSyncService.StateChanged -= OnCloudSyncStateChanged;
+                _userService.UserInfoChanged -= OnUserInfoChanged;
                 _networkWatcher?.Dispose();
 
                 if (components != null)

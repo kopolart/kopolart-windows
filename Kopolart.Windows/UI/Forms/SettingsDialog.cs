@@ -60,6 +60,7 @@ namespace Kopolart.Windows.UI.Forms
         private bool _isUpdatingCloudUi;
         private readonly DataBackupCoordinator? _backupCoordinator;
         private readonly ICloudSyncService? _cloudSyncService;
+        private readonly IUserService? _userService;
         private readonly Action? _testNotificationAction;
         private int _titleClickCount;
 
@@ -72,7 +73,8 @@ namespace Kopolart.Windows.UI.Forms
             bool isDark = false,
             DataBackupCoordinator? backupCoordinator = null,
             Action? testNotificationAction = null,
-            ICloudSyncService? cloudSyncService = null)
+            ICloudSyncService? cloudSyncService = null,
+            IUserService? userService = null)
             : base(isDark)
         {
             _settingsManager = settingsManager ?? throw new ArgumentNullException(nameof(settingsManager));
@@ -80,6 +82,7 @@ namespace Kopolart.Windows.UI.Forms
             _webViewController = webViewController ?? throw new ArgumentNullException(nameof(webViewController));
             _backupCoordinator = backupCoordinator;
             _cloudSyncService = cloudSyncService;
+            _userService = userService;
             _testNotificationAction = testNotificationAction;
 
             InitializeComponent();
@@ -768,10 +771,14 @@ namespace Kopolart.Windows.UI.Forms
                 }
                 else
                 {
-                    var label = string.IsNullOrWhiteSpace(_cloudSyncService.AccountLabel) ? "حساب متصل" : _cloudSyncService.AccountLabel;
+                    var label = string.IsNullOrWhiteSpace(_cloudSyncService.AccountLabel) ? "حساب متصل" : _cloudSyncService.AccountLabel.Trim();
+                    var name = _cloudSyncService.DisplayName?.Trim();
+                    var accountText = !string.IsNullOrWhiteSpace(name) && !string.Equals(name, label, StringComparison.OrdinalIgnoreCase)
+                        ? $"{name} (\u2066{label}\u2069)"
+                        : $"\u2066{label}\u2069";
                     lblCloudSyncStatus.Text = _cloudSyncService.LastSyncUtc.HasValue
-                        ? $"{label} • آخرین سینک: {_cloudSyncService.LastSyncUtc.Value.ToLocalTime():yyyy/MM/dd HH:mm}"
-                        : $"{label} • آماده همگام‌سازی";
+                        ? $"{accountText} • آخرین سینک: {_cloudSyncService.LastSyncUtc.Value.ToLocalTime():yyyy/MM/dd HH:mm}"
+                        : $"{accountText} • آماده همگام‌سازی";
                 }
             }
             finally
@@ -909,6 +916,8 @@ namespace Kopolart.Windows.UI.Forms
                 return;
 
             await _cloudSyncService.SignOutAsync();
+            await _webViewService.ClearAuthCookiesAsync(GetWebView2());
+            _userService?.ClearUserInfo();
             RefreshCloudSyncUi();
         }
 
@@ -973,6 +982,12 @@ namespace Kopolart.Windows.UI.Forms
                 try
                 {
                     await _webViewService.ClearCookiesOnlyAsync(wv);
+                    if (_cloudSyncService is { IsSignedIn: true })
+                    {
+                        await _cloudSyncService.SignOutAsync();
+                    }
+                    _userService?.ClearUserInfo();
+                    RefreshCloudSyncUi();
                     UpdateCacheSizeDisplay();
                     CustomMessageBox.Show(this, TextManager.GetString("SettingsCookiesCleared"), TextManager.GetString("Success"), MessageBoxButtons.OK, MessageBoxIcon.Information, IsDark);
                 }
@@ -1008,6 +1023,12 @@ namespace Kopolart.Windows.UI.Forms
                 try
                 {
                     await _webViewService.ClearAllBrowsingDataAsync(wv);
+                    if (_cloudSyncService is { IsSignedIn: true })
+                    {
+                        await _cloudSyncService.SignOutAsync();
+                    }
+                    _userService?.ClearUserInfo();
+                    RefreshCloudSyncUi();
                     UpdateCacheSizeDisplay();
                     CustomMessageBox.Show(this, TextManager.GetString("SettingsAllCleared"), TextManager.GetString("Success"), MessageBoxButtons.OK, MessageBoxIcon.Information, IsDark);
                 }

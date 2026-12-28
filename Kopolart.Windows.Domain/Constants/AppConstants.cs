@@ -18,7 +18,11 @@ namespace Kopolart.Windows.Domain.Constants
             public const string AppAuthRegister = "https://kopolart.ir/api/app-auth/register";
             public const string AppAuthVerifyOtp = "https://kopolart.ir/api/app-auth/verify-otp";
             public const string AppAuthLogout = "https://kopolart.ir/api/app-auth/logout";
+            public const string AppAuthWebSsoTicket = "https://kopolart.ir/api/app-auth/web-sso-ticket";
+            public const string AppAuthFromWebSession = "https://kopolart.ir/api/app-auth/from-web-session";
+            public const string AppSsoEntry = "https://kopolart.ir/auth/app-sso";
             public const string AppSyncWindowsBase = "https://kopolart.ir/api/app-sync/kopolart-windows";
+            public const string AppTelemetryPing = "https://kopolart.ir/api/app-telemetry/ping";
             public const string UserProfileBase = "https://kopolart.ir/user/";
             public const string TopBarInfoUrl = "https://kopolart.ir/api/topbar-info";
             public const string RssFeed = "https://kopolart.ir/feed.xml";
@@ -44,6 +48,7 @@ namespace Kopolart.Windows.Domain.Constants
         public static class Cookies
         {
             public const string ClientUserInfo = "kopol_user";
+            public const string AuthCookie = ".KopolArt.Auth";
         }
 
         public static class Files

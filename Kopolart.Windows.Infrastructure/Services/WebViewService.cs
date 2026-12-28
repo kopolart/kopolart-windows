@@ -110,6 +110,58 @@ namespace Kopolart.Windows.Infrastructure.Services
             return null;
         }
 
+        public async Task<string?> GetCookieHeaderAsync(object? webView, string url)
+        {
+            if (webView is WebView2 wv2 && wv2.CoreWebView2?.CookieManager != null && !string.IsNullOrWhiteSpace(url))
+            {
+                try
+                {
+                    var cookies = await wv2.CoreWebView2.CookieManager.GetCookiesAsync(url);
+                    if (cookies == null || cookies.Count == 0)
+                    {
+                        return null;
+                    }
+
+                    return string.Join("; ", cookies.Select(c => $"{c.Name}={c.Value}"));
+                }
+                catch (Exception ex)
+                {
+                    Debug.WriteLine($"Failed to build cookie header for '{url}': {ex.Message}");
+                }
+            }
+            return null;
+        }
+
+        public async Task ClearAuthCookiesAsync(object? webView)
+        {
+            if (webView is WebView2 wv2 && wv2.CoreWebView2?.CookieManager != null)
+            {
+                try
+                {
+                    var cookieManager = wv2.CoreWebView2.CookieManager;
+                    var allCookies = await cookieManager.GetCookiesAsync(AppConstants.Urls.MainUrl);
+                    if (allCookies == null)
+                        return;
+
+                    foreach (var cookie in allCookies)
+                    {
+                        bool isAuthCookie =
+                            string.Equals(cookie.Name, AppConstants.Cookies.AuthCookie, StringComparison.OrdinalIgnoreCase) ||
+                            string.Equals(cookie.Name, AppConstants.Cookies.ClientUserInfo, StringComparison.OrdinalIgnoreCase);
+
+                        if (isAuthCookie)
+                        {
+                            cookieManager.DeleteCookie(cookie);
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Debug.WriteLine($"Failed to clear auth cookies: {ex.Message}");
+                }
+            }
+        }
+
         public long GetCacheSizeBytes()
         {
             try

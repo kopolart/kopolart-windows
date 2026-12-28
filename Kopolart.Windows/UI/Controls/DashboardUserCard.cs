@@ -239,9 +239,8 @@ namespace Kopolart.Windows.UI.Controls
                 // 2. Draw hover highlights for halves if active
                 if (_isLoginHovered || _isRegisterHovered)
                 {
-                    var oldClip = g.Clip;
-                    using var pathRegion = new Region(path);
-                    g.Clip = pathRegion;
+                    var clipState = g.Save();
+                    g.SetClip(path, CombineMode.Intersect);
 
                     using var halfHoverBrush = new SolidBrush(hoverCardBg);
                     if (_isLoginHovered)
@@ -253,7 +252,7 @@ namespace Kopolart.Windows.UI.Controls
                         g.FillRectangle(halfHoverBrush, 0, 0, midX, Height);
                     }
 
-                    g.Clip = oldClip;
+                    g.Restore(clipState);
                 }
 
                 // 3. Standard card border (equal width on all sides)

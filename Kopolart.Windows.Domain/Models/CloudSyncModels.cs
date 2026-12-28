@@ -79,6 +79,26 @@ namespace Kopolart.Windows.Domain.Models
         public string? Message { get; set; }
     }
 
+    public sealed class AppWebSsoTicketRequest
+    {
+        public string? ReturnUrl { get; set; } = "/";
+    }
+
+    public sealed class AppWebSsoTicketResponse
+    {
+        public string Ticket { get; set; } = string.Empty;
+        public string SsoUrl { get; set; } = string.Empty;
+        public string ReturnUrl { get; set; } = "/";
+        public int ExpiresInSeconds { get; set; }
+        public int UserId { get; set; }
+    }
+
+    public sealed class AppAuthAdoptWebSessionRequest
+    {
+        public string AppKey { get; set; } = "kopolart-windows";
+        public string? DeviceName { get; set; }
+    }
+
     public sealed class CloudAuthLocalState
     {
         public string? AccessToken { get; set; }

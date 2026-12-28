@@ -38,6 +38,9 @@ namespace Kopolart.Windows.Infrastructure.Services
         private bool _disposed;
         private CloudAuthLocalState _state;
         private bool _isApplyingRemote;
+        private int _lastWebSsoAttemptUserId;
+        private int _lastWebAdoptAttemptUserId;
+        private bool _isAdoptingWebSession;
 
         public bool IsSignedIn => !string.IsNullOrEmpty(_state.AccessToken);
         public bool AutoSyncEnabled => IsSignedIn && _state.AutoSyncEnabled;
@@ -63,7 +66,7 @@ namespace Kopolart.Windows.Infrastructure.Services
 
         private HttpClient CreateClient()
         {
-            var client = _httpClientFactory.CreateClient("DefaultClient");
+            var client = _httpClientFactory.CreateClient("NoCookieClient");
             return client;
         }
 
@@ -76,11 +79,16 @@ namespace Kopolart.Windows.Infrastructure.Services
                 using var content = new StringContent(payload, Encoding.UTF8, "application/json");
                 using var response = await client.PostAsync(AppConstants.Urls.AppAuthRequestOtp, content).ConfigureAwait(false);
                 var body = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
-                var dto = string.IsNullOrWhiteSpace(body) ? null : JsonSerializer.Deserialize<AppAuthOtpResponse>(body, JsonOptions);
+                var dto = TryDeserializeOtpResponse(body);
+
+                if (response.StatusCode == HttpStatusCode.TooManyRequests)
+                {
+                    return new CloudOtpRequestResult(false, "rate_limited", null, 0, dto?.Message ?? TryReadError(body) ?? "تعداد درخواست‌ها زیاد است. لطفاً چند دقیقه دیگر دوباره تلاش کنید.");
+                }
 
                 if (!response.IsSuccessStatusCode || dto == null)
                 {
-                    return new CloudOtpRequestResult(false, "error", null, 0, dto?.Message ?? "ارتباط با سرور کپل‌آرت برقرار نشد.");
+                    return new CloudOtpRequestResult(false, dto?.Status ?? "error", null, 0, dto?.Message ?? TryReadError(body) ?? "ارتباط با سرور کپل‌آرت برقرار نشد.");
                 }
 
                 bool ok = string.Equals(dto.Status, "ok", StringComparison.OrdinalIgnoreCase);
@@ -109,7 +117,12 @@ namespace Kopolart.Windows.Infrastructure.Services
                 using var content = new StringContent(payload, Encoding.UTF8, "application/json");
                 using var response = await client.PostAsync(AppConstants.Urls.AppAuthRegister, content).ConfigureAwait(false);
                 var body = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
-                var dto = string.IsNullOrWhiteSpace(body) ? null : JsonSerializer.Deserialize<AppAuthOtpResponse>(body, JsonOptions);
+                var dto = TryDeserializeOtpResponse(body);
+
+                if (response.StatusCode == HttpStatusCode.TooManyRequests)
+                {
+                    return new CloudOtpRequestResult(false, "rate_limited", null, 0, dto?.Message ?? TryReadError(body) ?? "تعداد تلاش‌های ثبت‌نام زیاد است. لطفاً چند دقیقه دیگر دوباره تلاش کنید.");
+                }
 
                 if (!response.IsSuccessStatusCode || dto == null)
                 {
@@ -118,7 +131,7 @@ namespace Kopolart.Windows.Infrastructure.Services
                         dto?.Status ?? "error",
                         null,
                         0,
-                        dto?.Message ?? "ثبت‌نام انجام نشد. لطفاً اطلاعات را بررسی کنید و دوباره تلاش کنید.");
+                        dto?.Message ?? TryReadError(body) ?? "ثبت‌نام انجام نشد. لطفاً اطلاعات را بررسی کنید و دوباره تلاش کنید.");
                 }
 
                 bool ok = string.Equals(dto.Status, "ok", StringComparison.OrdinalIgnoreCase);
@@ -168,6 +181,8 @@ namespace Kopolart.Windows.Infrastructure.Services
                 _state.DisplayName = string.IsNullOrWhiteSpace(dto.DisplayName) ? null : dto.DisplayName.Trim();
                 _state.AutoSyncEnabled = true;
                 _state.LastSyncHash = null;
+                _lastWebSsoAttemptUserId = 0;
+                _lastWebAdoptAttemptUserId = 0;
                 SaveProtectedState(_state);
                 StateChanged?.Invoke(this, EventArgs.Empty);
 
@@ -232,6 +247,17 @@ namespace Kopolart.Windows.Infrastructure.Services
                     return new CloudSyncActionResult(false, false, true, "نشست شما منقضی شده است. لطفاً دوباره وارد شوید.");
                 }
 
+                if (response.StatusCode == HttpStatusCode.Forbidden)
+                {
+                    ClearLocalSession();
+                    return new CloudSyncActionResult(false, false, true, "این نشست متعلق به این برنامه نیست. لطفاً دوباره وارد شوید.");
+                }
+
+                if (response.StatusCode == HttpStatusCode.TooManyRequests)
+                {
+                    return new CloudSyncActionResult(false, false, false, TryReadError(body) ?? "تعداد درخواست‌ها زیاد است. لطفاً کمی بعد دوباره تلاش کنید.");
+                }
+
                 if (!response.IsSuccessStatusCode)
                 {
                     return new CloudSyncActionResult(false, false, false, TryReadError(body) ?? "ذخیره بکاپ ابری ناموفق بود.");
@@ -277,6 +303,15 @@ namespace Kopolart.Windows.Infrastructure.Services
                     return new CloudSyncActionResult(false, false, true, "نشست شما منقضی شده است.");
                 }
 
+                if (response.StatusCode == HttpStatusCode.Forbidden)
+                {
+                    ClearLocalSession();
+                    return new CloudSyncActionResult(false, false, true, "این نشست متعلق به این برنامه نیست. لطفاً دوباره وارد شوید.");
+                }
+
+                if (response.StatusCode == HttpStatusCode.TooManyRequests)
+                    return new CloudSyncActionResult(false, false, false, TryReadError(body) ?? "تعداد درخواست‌ها زیاد است. لطفاً کمی بعد دوباره تلاش کنید.");
+
                 if (response.StatusCode == HttpStatusCode.NotFound)
                     return new CloudSyncActionResult(false, false, false, "بکاپ ابری برای حساب شما پیدا نشد.");
 
@@ -308,6 +343,155 @@ namespace Kopolart.Windows.Infrastructure.Services
                 _isApplyingRemote = false;
                 _syncLock.Release();
             }
+        }
+
+        public bool ShouldAttemptAutoWebSso(int currentWebUserId)
+        {
+            if (!IsSignedIn || UserId <= 0)
+                return false;
+
+            if (currentWebUserId == UserId)
+                return false;
+
+            return _lastWebSsoAttemptUserId != UserId;
+        }
+
+        public void MarkAutoWebSsoAttempted(int userId)
+        {
+            _lastWebSsoAttemptUserId = userId;
+        }
+
+        public async Task<string?> RequestWebSsoUrlAsync(string? targetUrl)
+        {
+            if (!IsSignedIn)
+                return null;
+
+            try
+            {
+                string returnUrl = "/";
+                if (!string.IsNullOrWhiteSpace(targetUrl) &&
+                    Uri.TryCreate(targetUrl, UriKind.Absolute, out var targetUri) &&
+                    string.Equals(targetUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase) &&
+                    IsKopolArtHost(targetUri.Host))
+                {
+                    var pq = targetUri.PathAndQuery;
+                    if (!pq.StartsWith("/auth/app-sso", StringComparison.OrdinalIgnoreCase) &&
+                        !pq.StartsWith("/logoff", StringComparison.OrdinalIgnoreCase))
+                    {
+                        returnUrl = pq;
+                    }
+                }
+
+                var payload = JsonSerializer.Serialize(new AppWebSsoTicketRequest { ReturnUrl = returnUrl }, JsonOptions);
+                using var req = new HttpRequestMessage(HttpMethod.Post, AppConstants.Urls.AppAuthWebSsoTicket)
+                {
+                    Content = new StringContent(payload, Encoding.UTF8, "application/json")
+                };
+                req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _state.AccessToken);
+
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(4));
+                using var response = await CreateClient().SendAsync(req, cts.Token).ConfigureAwait(false);
+
+                if (response.StatusCode == HttpStatusCode.Unauthorized)
+                {
+                    ClearLocalSession();
+                    return null;
+                }
+
+                if (!response.IsSuccessStatusCode)
+                    return null;
+
+                var body = await response.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false);
+                var dto = JsonSerializer.Deserialize<AppWebSsoTicketResponse>(body, JsonOptions);
+                if (dto == null ||
+                    string.IsNullOrWhiteSpace(dto.SsoUrl) ||
+                    !Uri.TryCreate(dto.SsoUrl, UriKind.Absolute, out var ssoUri) ||
+                    !string.Equals(ssoUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase) ||
+                    !IsKopolArtHost(ssoUri.Host))
+                {
+                    return null;
+                }
+
+                return dto.SsoUrl;
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[CloudSync] RequestWebSsoUrl error: {ex.Message}");
+                return null;
+            }
+        }
+
+        public async Task<bool> TryAdoptWebSessionAsync(int observedWebUserId, string? cookieHeader)
+        {
+            if (observedWebUserId <= 0 || string.IsNullOrWhiteSpace(cookieHeader))
+                return false;
+
+            if (!cookieHeader.Contains($"{AppConstants.Cookies.AuthCookie}=", StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            if (IsSignedIn && UserId == observedWebUserId)
+                return false;
+
+            if (_isAdoptingWebSession || _lastWebAdoptAttemptUserId == observedWebUserId)
+                return false;
+
+            _isAdoptingWebSession = true;
+            _lastWebAdoptAttemptUserId = observedWebUserId;
+            try
+            {
+                string deviceName = string.IsNullOrWhiteSpace(Environment.MachineName) ? "Windows PC" : Environment.MachineName;
+                var payload = JsonSerializer.Serialize(new AppAuthAdoptWebSessionRequest
+                {
+                    AppKey = AppKey,
+                    DeviceName = deviceName
+                }, JsonOptions);
+
+                using var req = new HttpRequestMessage(HttpMethod.Post, AppConstants.Urls.AppAuthFromWebSession)
+                {
+                    Content = new StringContent(payload, Encoding.UTF8, "application/json")
+                };
+                req.Headers.Add("X-KopolArt-App", AppKey);
+                req.Headers.TryAddWithoutValidation("Cookie", cookieHeader);
+
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+                using var response = await CreateClient().SendAsync(req, cts.Token).ConfigureAwait(false);
+                if (!response.IsSuccessStatusCode)
+                    return false;
+
+                var body = await response.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false);
+                var dto = JsonSerializer.Deserialize<AppAuthVerifyResponse>(body, JsonOptions);
+                if (dto == null || string.IsNullOrWhiteSpace(dto.AccessToken))
+                    return false;
+
+                var label = string.IsNullOrWhiteSpace(dto.MaskedContact) ? dto.DisplayName : dto.MaskedContact;
+                _state.AccessToken = dto.AccessToken;
+                _state.AccountLabel = label;
+                _state.UserId = dto.UserId;
+                _state.DisplayName = string.IsNullOrWhiteSpace(dto.DisplayName) ? null : dto.DisplayName.Trim();
+                _state.AutoSyncEnabled = true;
+                _state.LastSyncHash = null;
+                _lastWebSsoAttemptUserId = dto.UserId;
+                SaveProtectedState(_state);
+                StateChanged?.Invoke(this, EventArgs.Empty);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[CloudSync] TryAdoptWebSession error: {ex.Message}");
+                _lastWebAdoptAttemptUserId = 0;
+                return false;
+            }
+            finally
+            {
+                _isAdoptingWebSession = false;
+            }
+        }
+
+        private static bool IsKopolArtHost(string host)
+        {
+            var trimmed = (host ?? string.Empty).TrimEnd('.');
+            return trimmed.Equals(AppConstants.Urls.Domain, StringComparison.OrdinalIgnoreCase) ||
+                   trimmed.EndsWith("." + AppConstants.Urls.Domain, StringComparison.OrdinalIgnoreCase);
         }
 
         public async Task SignOutAsync()
@@ -462,6 +646,8 @@ namespace Kopolart.Windows.Infrastructure.Services
                 LoginNudgeDismissed = nudgeDismissed,
                 LoginNudgeLastUtc = nudgeLastUtc
             };
+            _lastWebSsoAttemptUserId = 0;
+            _lastWebAdoptAttemptUserId = 0;
             if (nudgeDismissed || nudgeLastUtc.HasValue)
             {
                 SaveProtectedState(_state);
@@ -511,6 +697,20 @@ namespace Kopolart.Windows.Infrastructure.Services
             catch (Exception ex)
             {
                 Debug.WriteLine($"[CloudSync] SaveProtectedState error: {ex.Message}");
+            }
+        }
+
+        private static AppAuthOtpResponse? TryDeserializeOtpResponse(string body)
+        {
+            if (string.IsNullOrWhiteSpace(body))
+                return null;
+            try
+            {
+                return JsonSerializer.Deserialize<AppAuthOtpResponse>(body, JsonOptions);
+            }
+            catch
+            {
+                return null;
             }
         }
 

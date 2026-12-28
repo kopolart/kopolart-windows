@@ -80,6 +80,8 @@ namespace Kopolart.Windows
                 ServiceProvider.GetRequiredService<IWallpaperRotationScheduler>()
                     .Sync(settingsManager.GetWallpaperPlaylistSettings());
 
+                _ = ServiceProvider.GetRequiredService<IAppTelemetryService>().SendDailyPingAsync();
+
                 using var mainForm = ServiceProvider.GetRequiredService<Form1>();
                 System.Windows.Forms.Application.Run(mainForm);
             }
@@ -98,6 +100,18 @@ namespace Kopolart.Windows
             })
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
             {
+                PooledConnectionLifetime = TimeSpan.FromMinutes(2)
+            });
+
+            services.AddHttpClient("NoCookieClient", client =>
+            {
+                client.Timeout = TimeSpan.FromSeconds(25);
+                client.DefaultRequestHeaders.Accept.Add(new System.Net.Http.Headers.MediaTypeWithQualityHeaderValue("application/json"));
+            })
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+            {
+                UseCookies = false,
+                AllowAutoRedirect = false,
                 PooledConnectionLifetime = TimeSpan.FromMinutes(2)
             });
 
@@ -132,6 +146,7 @@ namespace Kopolart.Windows
             services.AddSingleton<IWallpaperService, WindowsWallpaperService>();
             services.AddSingleton<IWallpaperRotationScheduler, WindowsWallpaperRotationScheduler>();
             services.AddSingleton<IWallpaperPlaylistService, WallpaperPlaylistService>();
+            services.AddSingleton<IAppTelemetryService, AppTelemetryService>();
 
             // Register forms/views
             services.AddTransient<Form1>();
