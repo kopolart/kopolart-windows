@@ -129,7 +129,7 @@ namespace Kopolart.Windows.UI.Forms
             _txtRegPhone.RightToLeft = RightToLeft.No;
             _txtRegPhone.TextAlign = HorizontalAlignment.Center;
             _txtRegPhone.MaxLength = 15;
-            _txtRegPhone.PlaceholderText = "شماره موبایل اختیاری (09...)";
+            _txtRegPhone.PlaceholderText = "شماره موبایل (09...)";
             _txtRegPhone.Font = FontManager.CreateFont(10F, FontStyle.Bold);
             _txtRegPhone.SetBounds(40, 186, 340, 32);
             _txtRegPhone.Visible = false;
@@ -334,7 +334,7 @@ namespace Kopolart.Windows.UI.Forms
 
             SetPanelsVisible(stepOne: false, stepRegister: true, stepOtp: false);
             _lblTitle.Text = "ثبت‌نام سریع در کپل‌آرت";
-            _lblSubtitle.Text = "در چند ثانیه حساب بسازید و همگام‌سازی ابری را فعال کنید.";
+            _lblSubtitle.Text = "کد تأیید از طریق پیامک سریع به شماره موبایل شما ارسال می‌شود.";
 
             var clean = (prefillContact ?? string.Empty).Trim();
             if (clean.Contains('@'))
@@ -454,9 +454,9 @@ namespace Kopolart.Windows.UI.Forms
                 return;
             }
 
-            if (!string.IsNullOrEmpty(phone) && !PhoneRegex.IsMatch(phone))
+            if (string.IsNullOrEmpty(phone) || !PhoneRegex.IsMatch(phone))
             {
-                ShowStatus("شماره موبایل باید ۱۱ رقم و با 09 شروع شود.", isError: true);
+                ShowStatus("وارد کردن شماره موبایل معتبر (۱۱ رقم و با 09) الزامی است.", isError: true);
                 return;
             }
 
@@ -474,7 +474,7 @@ namespace Kopolart.Windows.UI.Forms
                 {
                     if (res.Status == "cooldown" && res.RemainingSeconds > 0 && !string.IsNullOrWhiteSpace(res.MaskedContact))
                     {
-                        _currentContact = email;
+                        _currentContact = phone;
                         ShowStepTwo(res.MaskedContact, res.RemainingSeconds);
                         ShowStatus(res.Message ?? "لطفاً کد ارسال‌شده را وارد کنید.", isError: true);
                         return;
@@ -482,7 +482,7 @@ namespace Kopolart.Windows.UI.Forms
 
                     if (res.Status == "exists")
                     {
-                        _txtContact.Text = email;
+                        _txtContact.Text = phone;
                         ShowStepOne();
                         ShowStatus(res.Message ?? "این حساب قبلاً ثبت شده است. مستقیم با کد تایید وارد شوید.", isError: true);
                         return;
@@ -492,7 +492,7 @@ namespace Kopolart.Windows.UI.Forms
                     return;
                 }
 
-                _currentContact = email;
+                _currentContact = phone;
                 ShowStepTwo(res.MaskedContact, res.RemainingSeconds);
                 ShowStatus(res.Message ?? "حساب شما ساخته شد و کد تایید ارسال گردید.", isError: false);
             }

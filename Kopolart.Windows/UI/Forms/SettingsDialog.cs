@@ -48,6 +48,10 @@ namespace Kopolart.Windows.UI.Forms
         private Button btnClose = null!;
         private Button btnExportData = null!;
         private Button btnImportData = null!;
+        private GroupBox grpAccount = null!;
+        private Label lblAccountStatus = null!;
+        private Button btnAccountLogin = null!;
+        private Button btnOpenProfile = null!;
         private GroupBox grpGeneral = null!;
         private GroupBox grpAppearance = null!;
         private GroupBox grpCache = null!;
@@ -137,6 +141,10 @@ namespace Kopolart.Windows.UI.Forms
             btnImportData = new Button();
             btnRevert = new Button();
             btnClose = new Button();
+            grpAccount = new GroupBox();
+            lblAccountStatus = new Label();
+            btnAccountLogin = new Button();
+            btnOpenProfile = new Button();
             grpGeneral = new GroupBox();
             grpAppearance = new GroupBox();
             grpCache = new GroupBox();
@@ -154,8 +162,8 @@ namespace Kopolart.Windows.UI.Forms
 
             AutoScaleDimensions = new SizeF(7F, 15F);
             AutoScaleMode = AutoScaleMode.Font;
-            ClientSize = new Size(710, 775);
-            MinimumSize = new Size(710, 775);
+            ClientSize = new Size(710, 738);
+            MinimumSize = new Size(710, 738);
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;
@@ -164,108 +172,152 @@ namespace Kopolart.Windows.UI.Forms
             BackColor = Color.White;
 
             lblTitle.Text = TextManager.GetString("SettingsTitle");
-            lblTitle.Font = FontManager.CreateBlackFont(14F);
+            lblTitle.Font = FontManager.CreateBlackFont(13.5F);
             lblTitle.AutoSize = true;
             lblTitle.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-            lblTitle.Location = new Point(710 - 20 - lblTitle.PreferredWidth, 15);
+            lblTitle.Location = new Point(710 - 20 - lblTitle.PreferredWidth, 12);
+
+            // Group 0: Account
+            grpAccount.Text = "حساب کاربری کپل‌آرت";
+            grpAccount.Font = FontManager.CreateFont(9.5F, FontStyle.Bold);
+            grpAccount.Location = new Point(20, 44);
+            grpAccount.Size = new Size(670, 62);
+
+            lblAccountStatus.AutoSize = false;
+            lblAccountStatus.Location = new Point(310, 22);
+            lblAccountStatus.Size = new Size(345, 30);
+            lblAccountStatus.TextAlign = ContentAlignment.MiddleRight;
+            lblAccountStatus.Font = FontManager.CreateFont(9F, FontStyle.Bold);
+
+            btnAccountLogin.Text = "ورود / ثبت‌نام";
+            btnAccountLogin.Size = new Size(145, 30);
+            btnAccountLogin.Location = new Point(15, 22);
+            btnAccountLogin.Cursor = Cursors.Hand;
+            btnAccountLogin.FlatStyle = FlatStyle.Flat;
+            btnAccountLogin.FlatAppearance.BorderSize = 0;
+            btnAccountLogin.Font = FontManager.CreateFont(8.8F, FontStyle.Bold);
+            btnAccountLogin.Click += async (_, _) => await OnAccountLoginClickedAsync();
+
+            btnOpenProfile.Text = "پروفایل در سایت";
+            btnOpenProfile.Size = new Size(145, 30);
+            btnOpenProfile.Location = new Point(150, 22);
+            btnOpenProfile.Cursor = Cursors.Hand;
+            btnOpenProfile.FlatStyle = FlatStyle.Flat;
+            btnOpenProfile.FlatAppearance.BorderSize = 1;
+            btnOpenProfile.Font = FontManager.CreateFont(8.8F, FontStyle.Regular);
+            btnOpenProfile.Click += (_, _) => OnOpenProfileClicked();
+
+            btnCloudSignOut.Text = "خروج از حساب";
+            btnCloudSignOut.Size = new Size(125, 30);
+            btnCloudSignOut.Location = new Point(15, 22);
+            btnCloudSignOut.Cursor = Cursors.Hand;
+            btnCloudSignOut.FlatStyle = FlatStyle.Flat;
+            btnCloudSignOut.FlatAppearance.BorderSize = 1;
+            btnCloudSignOut.Font = FontManager.CreateFont(8.8F, FontStyle.Regular);
+            btnCloudSignOut.Click += async (_, _) => await OnCloudSignOutClickedAsync();
+
+            grpAccount.Controls.Add(lblAccountStatus);
+            grpAccount.Controls.Add(btnAccountLogin);
+            grpAccount.Controls.Add(btnOpenProfile);
+            grpAccount.Controls.Add(btnCloudSignOut);
 
             grpGeneral.Text = TextManager.GetString("SettingsTabGeneral");
             grpGeneral.Font = FontManager.CreateFont(9.5F, FontStyle.Bold);
-            grpGeneral.Location = new Point(20, 50);
-            grpGeneral.Size = new Size(670, 220);
+            grpGeneral.Location = new Point(20, 114);
+            grpGeneral.Size = new Size(670, 198);
 
             grpAppearance.Text = TextManager.GetString("SettingsTabAppearance");
             grpAppearance.Font = FontManager.CreateFont(9.5F, FontStyle.Bold);
-            grpAppearance.Location = new Point(20, 280);
-            grpAppearance.Size = new Size(670, 95);
+            grpAppearance.Location = new Point(20, 320);
+            grpAppearance.Size = new Size(670, 82);
 
             grpCache.Text = TextManager.GetString("SettingsDataCache");
             grpCache.Font = FontManager.CreateFont(9.5F, FontStyle.Bold);
-            grpCache.Location = new Point(20, 385);
-            grpCache.Size = new Size(670, 215);
+            grpCache.Location = new Point(20, 410);
+            grpCache.Size = new Size(670, 172);
 
             // Group 1: General (Right Column: X=345, Width=310 | Left Column: X=15, Width=315)
             chkStartMaximized.Text = TextManager.GetString("SettingsStartMaximized");
             chkStartMaximized.Font = FontManager.CreateFont(9F, FontStyle.Regular);
-            chkStartMaximized.Location = new Point(345, 25);
-            chkStartMaximized.Size = new Size(310, 26);
+            chkStartMaximized.Location = new Point(345, 22);
+            chkStartMaximized.Size = new Size(310, 24);
             chkStartMaximized.CheckAlign = ContentAlignment.MiddleRight;
             chkStartMaximized.TextAlign = ContentAlignment.MiddleRight;
             chkStartMaximized.AutoSize = false;
 
             chkOpenDashboardAtStartup.Text = TextManager.GetString("SettingsOpenDashboardAtStartup");
             chkOpenDashboardAtStartup.Font = FontManager.CreateFont(9F, FontStyle.Regular);
-            chkOpenDashboardAtStartup.Location = new Point(345, 55);
-            chkOpenDashboardAtStartup.Size = new Size(310, 26);
+            chkOpenDashboardAtStartup.Location = new Point(345, 49);
+            chkOpenDashboardAtStartup.Size = new Size(310, 24);
             chkOpenDashboardAtStartup.CheckAlign = ContentAlignment.MiddleRight;
             chkOpenDashboardAtStartup.TextAlign = ContentAlignment.MiddleRight;
             chkOpenDashboardAtStartup.AutoSize = false;
 
             chkAutoStart.Text = TextManager.GetString("SettingsAutoStart");
             chkAutoStart.Font = FontManager.CreateFont(9F, FontStyle.Regular);
-            chkAutoStart.Location = new Point(345, 85);
-            chkAutoStart.Size = new Size(310, 26);
+            chkAutoStart.Location = new Point(345, 76);
+            chkAutoStart.Size = new Size(310, 24);
             chkAutoStart.CheckAlign = ContentAlignment.MiddleRight;
             chkAutoStart.TextAlign = ContentAlignment.MiddleRight;
             chkAutoStart.AutoSize = false;
 
             chkMinimizeToTray.Text = TextManager.GetString("SettingsMinimizeToTray");
             chkMinimizeToTray.Font = FontManager.CreateFont(9F, FontStyle.Regular);
-            chkMinimizeToTray.Location = new Point(345, 115);
-            chkMinimizeToTray.Size = new Size(310, 26);
+            chkMinimizeToTray.Location = new Point(345, 103);
+            chkMinimizeToTray.Size = new Size(310, 24);
             chkMinimizeToTray.CheckAlign = ContentAlignment.MiddleRight;
             chkMinimizeToTray.TextAlign = ContentAlignment.MiddleRight;
             chkMinimizeToTray.AutoSize = false;
 
             chkShowExitPrompt.Text = TextManager.GetString("SettingsShowExitPrompt");
             chkShowExitPrompt.Font = FontManager.CreateFont(9F, FontStyle.Regular);
-            chkShowExitPrompt.Location = new Point(15, 25);
-            chkShowExitPrompt.Size = new Size(315, 26);
+            chkShowExitPrompt.Location = new Point(15, 22);
+            chkShowExitPrompt.Size = new Size(315, 24);
             chkShowExitPrompt.CheckAlign = ContentAlignment.MiddleRight;
             chkShowExitPrompt.TextAlign = ContentAlignment.MiddleRight;
             chkShowExitPrompt.AutoSize = false;
 
             chkRestoreLastVisitedPage.Text = TextManager.GetString("SettingsRestoreLastPage");
             chkRestoreLastVisitedPage.Font = FontManager.CreateFont(9F, FontStyle.Regular);
-            chkRestoreLastVisitedPage.Location = new Point(15, 55);
-            chkRestoreLastVisitedPage.Size = new Size(315, 26);
+            chkRestoreLastVisitedPage.Location = new Point(15, 49);
+            chkRestoreLastVisitedPage.Size = new Size(315, 24);
             chkRestoreLastVisitedPage.CheckAlign = ContentAlignment.MiddleRight;
             chkRestoreLastVisitedPage.TextAlign = ContentAlignment.MiddleRight;
             chkRestoreLastVisitedPage.AutoSize = false;
 
             chkKeepDesktopShortcut.Text = TextManager.GetString("SettingsKeepDesktopShortcut");
             chkKeepDesktopShortcut.Font = FontManager.CreateFont(9F, FontStyle.Regular);
-            chkKeepDesktopShortcut.Location = new Point(15, 85);
-            chkKeepDesktopShortcut.Size = new Size(315, 26);
+            chkKeepDesktopShortcut.Location = new Point(15, 76);
+            chkKeepDesktopShortcut.Size = new Size(315, 24);
             chkKeepDesktopShortcut.CheckAlign = ContentAlignment.MiddleRight;
             chkKeepDesktopShortcut.TextAlign = ContentAlignment.MiddleRight;
             chkKeepDesktopShortcut.AutoSize = false;
 
             chkNotifyNewContent.Text = TextManager.GetString("SettingsNotifyNewContent");
             chkNotifyNewContent.Font = FontManager.CreateFont(9F, FontStyle.Regular);
-            chkNotifyNewContent.Location = new Point(15, 115);
-            chkNotifyNewContent.Size = new Size(315, 26);
+            chkNotifyNewContent.Location = new Point(15, 103);
+            chkNotifyNewContent.Size = new Size(315, 24);
             chkNotifyNewContent.CheckAlign = ContentAlignment.MiddleRight;
             chkNotifyNewContent.TextAlign = ContentAlignment.MiddleRight;
             chkNotifyNewContent.AutoSize = false;
 
             chkAutoSaveDownloads.Text = TextManager.GetString("SettingsAutoSaveDownloads");
             chkAutoSaveDownloads.Font = FontManager.CreateFont(9F, FontStyle.Regular);
-            chkAutoSaveDownloads.Location = new Point(15, 146);
-            chkAutoSaveDownloads.Size = new Size(640, 26);
+            chkAutoSaveDownloads.Location = new Point(15, 131);
+            chkAutoSaveDownloads.Size = new Size(640, 24);
             chkAutoSaveDownloads.CheckAlign = ContentAlignment.MiddleRight;
             chkAutoSaveDownloads.TextAlign = ContentAlignment.MiddleRight;
             chkAutoSaveDownloads.AutoSize = false;
 
             lblDownloadFolderTitle.Text = TextManager.GetString("SettingsDownloadFolderLabel");
             lblDownloadFolderTitle.Font = FontManager.CreateFont(8.5F, FontStyle.Bold);
-            lblDownloadFolderTitle.Location = new Point(505, 178);
+            lblDownloadFolderTitle.Location = new Point(505, 161);
             lblDownloadFolderTitle.Size = new Size(150, 28);
             lblDownloadFolderTitle.TextAlign = ContentAlignment.MiddleRight;
             lblDownloadFolderTitle.AutoSize = false;
 
             lblDownloadFolderPath.Font = FontManager.CreateFont(8.5F, FontStyle.Regular);
-            lblDownloadFolderPath.Location = new Point(205, 178);
+            lblDownloadFolderPath.Location = new Point(205, 161);
             lblDownloadFolderPath.Size = new Size(295, 28);
             lblDownloadFolderPath.RightToLeft = RightToLeft.No;
             lblDownloadFolderPath.TextAlign = ContentAlignment.MiddleRight;
@@ -274,7 +326,7 @@ namespace Kopolart.Windows.UI.Forms
 
             btnChooseDownloadFolder.Text = TextManager.GetString("SettingsChooseFolder");
             btnChooseDownloadFolder.Size = new Size(100, 28);
-            btnChooseDownloadFolder.Location = new Point(98, 178);
+            btnChooseDownloadFolder.Location = new Point(98, 161);
             btnChooseDownloadFolder.Cursor = Cursors.Hand;
             btnChooseDownloadFolder.FlatStyle = FlatStyle.Flat;
             btnChooseDownloadFolder.FlatAppearance.BorderSize = 1;
@@ -283,7 +335,7 @@ namespace Kopolart.Windows.UI.Forms
 
             btnResetDownloadFolder.Text = TextManager.GetString("SettingsResetFolder");
             btnResetDownloadFolder.Size = new Size(77, 28);
-            btnResetDownloadFolder.Location = new Point(15, 178);
+            btnResetDownloadFolder.Location = new Point(15, 161);
             btnResetDownloadFolder.Cursor = Cursors.Hand;
             btnResetDownloadFolder.FlatStyle = FlatStyle.Flat;
             btnResetDownloadFolder.FlatAppearance.BorderSize = 1;
@@ -311,23 +363,23 @@ namespace Kopolart.Windows.UI.Forms
             // Group 2: Appearance
             chkShowNavLoading.Text = TextManager.GetString("SettingsShowNavLoading");
             chkShowNavLoading.Font = FontManager.CreateFont(9F, FontStyle.Regular);
-            chkShowNavLoading.Location = new Point(345, 25);
-            chkShowNavLoading.Size = new Size(310, 26);
+            chkShowNavLoading.Location = new Point(345, 22);
+            chkShowNavLoading.Size = new Size(310, 24);
             chkShowNavLoading.CheckAlign = ContentAlignment.MiddleRight;
             chkShowNavLoading.TextAlign = ContentAlignment.MiddleRight;
             chkShowNavLoading.AutoSize = false;
 
             chkDisableGpu.Text = TextManager.GetString("SettingsDisableGpu");
             chkDisableGpu.Font = FontManager.CreateFont(9F, FontStyle.Regular);
-            chkDisableGpu.Location = new Point(345, 55);
-            chkDisableGpu.Size = new Size(310, 26);
+            chkDisableGpu.Location = new Point(345, 49);
+            chkDisableGpu.Size = new Size(310, 24);
             chkDisableGpu.CheckAlign = ContentAlignment.MiddleRight;
             chkDisableGpu.TextAlign = ContentAlignment.MiddleRight;
             chkDisableGpu.AutoSize = false;
 
             lblLayoutMode.Text = TextManager.GetString("SettingsLayoutMode") + ":";
             lblLayoutMode.Font = FontManager.CreateFont(9F, FontStyle.Bold);
-            lblLayoutMode.Location = new Point(195, 28);
+            lblLayoutMode.Location = new Point(195, 24);
             lblLayoutMode.Size = new Size(125, 25);
             lblLayoutMode.RightToLeft = RightToLeft.No;
             lblLayoutMode.TextAlign = ContentAlignment.MiddleRight;
@@ -335,7 +387,7 @@ namespace Kopolart.Windows.UI.Forms
 
             cmbLayoutMode.DropDownStyle = ComboBoxStyle.DropDownList;
             cmbLayoutMode.Font = FontManager.CreateFont(9F, FontStyle.Regular);
-            cmbLayoutMode.Location = new Point(15, 26);
+            cmbLayoutMode.Location = new Point(15, 22);
             cmbLayoutMode.Size = new Size(175, 26);
             cmbLayoutMode.Items.AddRange(new object[]
             {
@@ -352,22 +404,22 @@ namespace Kopolart.Windows.UI.Forms
             // Group 3: Data, Cache & Backup
             chkShowShortcutClearCachePrompt.Text = TextManager.GetString("SettingsShowShortcutClearCachePrompt");
             chkShowShortcutClearCachePrompt.Font = FontManager.CreateFont(9F, FontStyle.Regular);
-            chkShowShortcutClearCachePrompt.Location = new Point(345, 25);
-            chkShowShortcutClearCachePrompt.Size = new Size(310, 26);
+            chkShowShortcutClearCachePrompt.Location = new Point(345, 22);
+            chkShowShortcutClearCachePrompt.Size = new Size(310, 24);
             chkShowShortcutClearCachePrompt.CheckAlign = ContentAlignment.MiddleRight;
             chkShowShortcutClearCachePrompt.TextAlign = ContentAlignment.MiddleRight;
             chkShowShortcutClearCachePrompt.AutoSize = false;
 
             chkClearCacheOnExit.Text = TextManager.GetString("SettingsClearCacheOnExit");
             chkClearCacheOnExit.Font = FontManager.CreateFont(9F, FontStyle.Regular);
-            chkClearCacheOnExit.Location = new Point(15, 25);
-            chkClearCacheOnExit.Size = new Size(315, 26);
+            chkClearCacheOnExit.Location = new Point(15, 22);
+            chkClearCacheOnExit.Size = new Size(315, 24);
             chkClearCacheOnExit.CheckAlign = ContentAlignment.MiddleRight;
             chkClearCacheOnExit.TextAlign = ContentAlignment.MiddleRight;
             chkClearCacheOnExit.AutoSize = false;
 
             lblCacheSize.Font = FontManager.CreateFont(9F, FontStyle.Regular);
-            lblCacheSize.Location = new Point(15, 58);
+            lblCacheSize.Location = new Point(15, 50);
             lblCacheSize.Size = new Size(640, 22);
             lblCacheSize.RightToLeft = RightToLeft.No;
             lblCacheSize.TextAlign = ContentAlignment.MiddleRight;
@@ -375,8 +427,8 @@ namespace Kopolart.Windows.UI.Forms
             lblCacheSize.Text = string.Format(TextManager.GetString("SettingsCacheSize"), "...");
 
             btnClearCache.Text = TextManager.GetString("SettingsClearCache");
-            btnClearCache.Size = new Size(205, 34);
-            btnClearCache.Location = new Point(450, 88);
+            btnClearCache.Size = new Size(205, 32);
+            btnClearCache.Location = new Point(450, 77);
             btnClearCache.Cursor = Cursors.Hand;
             btnClearCache.FlatStyle = FlatStyle.Flat;
             btnClearCache.FlatAppearance.BorderSize = 1;
@@ -384,8 +436,8 @@ namespace Kopolart.Windows.UI.Forms
             btnClearCache.Click += BtnClearCache_Click;
 
             btnClearCookies.Text = TextManager.GetString("SettingsClearCookies");
-            btnClearCookies.Size = new Size(205, 34);
-            btnClearCookies.Location = new Point(233, 88);
+            btnClearCookies.Size = new Size(205, 32);
+            btnClearCookies.Location = new Point(233, 77);
             btnClearCookies.Cursor = Cursors.Hand;
             btnClearCookies.FlatStyle = FlatStyle.Flat;
             btnClearCookies.FlatAppearance.BorderSize = 1;
@@ -393,8 +445,8 @@ namespace Kopolart.Windows.UI.Forms
             btnClearCookies.Click += BtnClearCookies_Click;
 
             btnClearAll.Text = TextManager.GetString("SettingsClearAll");
-            btnClearAll.Size = new Size(205, 34);
-            btnClearAll.Location = new Point(15, 88);
+            btnClearAll.Size = new Size(205, 32);
+            btnClearAll.Location = new Point(15, 77);
             btnClearAll.Cursor = Cursors.Hand;
             btnClearAll.FlatStyle = FlatStyle.Flat;
             btnClearAll.FlatAppearance.BorderSize = 1;
@@ -402,8 +454,8 @@ namespace Kopolart.Windows.UI.Forms
             btnClearAll.Click += BtnClearAll_Click;
 
             btnExportData.Text = TextManager.GetString("ExportButtonText");
-            btnExportData.Size = new Size(312, 36);
-            btnExportData.Location = new Point(343, 145);
+            btnExportData.Size = new Size(312, 34);
+            btnExportData.Location = new Point(343, 122);
             btnExportData.Cursor = Cursors.Hand;
             btnExportData.FlatStyle = FlatStyle.Flat;
             btnExportData.FlatAppearance.BorderSize = 1;
@@ -417,8 +469,8 @@ namespace Kopolart.Windows.UI.Forms
             };
 
             btnImportData.Text = TextManager.GetString("ImportButtonText");
-            btnImportData.Size = new Size(312, 36);
-            btnImportData.Location = new Point(15, 145);
+            btnImportData.Size = new Size(312, 34);
+            btnImportData.Location = new Point(15, 122);
             btnImportData.Cursor = Cursors.Hand;
             btnImportData.FlatStyle = FlatStyle.Flat;
             btnImportData.FlatAppearance.BorderSize = 1;
@@ -443,24 +495,24 @@ namespace Kopolart.Windows.UI.Forms
 
             grpCloudSync.Text = "همگام‌سازی ابری کپل‌آرت";
             grpCloudSync.Font = FontManager.CreateFont(9.5F, FontStyle.Bold);
-            grpCloudSync.Location = new Point(20, 610);
-            grpCloudSync.Size = new Size(670, 90);
+            grpCloudSync.Location = new Point(20, 590);
+            grpCloudSync.Size = new Size(670, 84);
 
             chkAutoCloudSync.Text = "فعال‌سازی همگام‌سازی خودکار ابری";
             chkAutoCloudSync.AutoSize = true;
-            chkAutoCloudSync.Location = new Point(405, 25);
+            chkAutoCloudSync.Location = new Point(405, 22);
             chkAutoCloudSync.Font = FontManager.CreateFont(9F, FontStyle.Regular);
             chkAutoCloudSync.CheckedChanged += OnAutoCloudSyncCheckedChanged;
 
             lblCloudSyncStatus.AutoSize = false;
-            lblCloudSyncStatus.Location = new Point(15, 25);
-            lblCloudSyncStatus.Size = new Size(380, 24);
+            lblCloudSyncStatus.Location = new Point(15, 22);
+            lblCloudSyncStatus.Size = new Size(380, 22);
             lblCloudSyncStatus.TextAlign = ContentAlignment.MiddleLeft;
             lblCloudSyncStatus.Font = FontManager.CreateFont(8.5F, FontStyle.Regular);
 
             btnCloudSyncNow.Text = "همگام‌سازی الان";
-            btnCloudSyncNow.Size = new Size(165, 30);
-            btnCloudSyncNow.Location = new Point(485, 52);
+            btnCloudSyncNow.Size = new Size(312, 29);
+            btnCloudSyncNow.Location = new Point(343, 47);
             btnCloudSyncNow.Cursor = Cursors.Hand;
             btnCloudSyncNow.FlatStyle = FlatStyle.Flat;
             btnCloudSyncNow.FlatAppearance.BorderSize = 1;
@@ -468,32 +520,22 @@ namespace Kopolart.Windows.UI.Forms
             btnCloudSyncNow.Click += async (_, _) => await OnCloudSyncNowClickedAsync();
 
             btnCloudRestore.Text = "بازیابی از ابر";
-            btnCloudRestore.Size = new Size(165, 30);
-            btnCloudRestore.Location = new Point(310, 52);
+            btnCloudRestore.Size = new Size(312, 29);
+            btnCloudRestore.Location = new Point(15, 47);
             btnCloudRestore.Cursor = Cursors.Hand;
             btnCloudRestore.FlatStyle = FlatStyle.Flat;
             btnCloudRestore.FlatAppearance.BorderSize = 1;
             btnCloudRestore.Font = FontManager.CreateFont(8.8F, FontStyle.Regular);
             btnCloudRestore.Click += async (_, _) => await OnCloudRestoreClickedAsync();
 
-            btnCloudSignOut.Text = "خروج از حساب";
-            btnCloudSignOut.Size = new Size(125, 30);
-            btnCloudSignOut.Location = new Point(15, 52);
-            btnCloudSignOut.Cursor = Cursors.Hand;
-            btnCloudSignOut.FlatStyle = FlatStyle.Flat;
-            btnCloudSignOut.FlatAppearance.BorderSize = 1;
-            btnCloudSignOut.Font = FontManager.CreateFont(8.8F, FontStyle.Regular);
-            btnCloudSignOut.Click += async (_, _) => await OnCloudSignOutClickedAsync();
-
             grpCloudSync.Controls.Add(chkAutoCloudSync);
             grpCloudSync.Controls.Add(lblCloudSyncStatus);
             grpCloudSync.Controls.Add(btnCloudSyncNow);
             grpCloudSync.Controls.Add(btnCloudRestore);
-            grpCloudSync.Controls.Add(btnCloudSignOut);
 
             btnRevert.Text = TextManager.GetString("SettingsRevert");
-            btnRevert.Size = new Size(325, 38);
-            btnRevert.Location = new Point(365, 715);
+            btnRevert.Size = new Size(325, 36);
+            btnRevert.Location = new Point(365, 686);
             btnRevert.Cursor = Cursors.Hand;
             btnRevert.FlatStyle = FlatStyle.Flat;
             btnRevert.FlatAppearance.BorderSize = 1;
@@ -501,8 +543,8 @@ namespace Kopolart.Windows.UI.Forms
             btnRevert.Click += BtnRevert_Click;
 
             btnClose.Text = TextManager.GetString("SaveAndClose");
-            btnClose.Size = new Size(325, 38);
-            btnClose.Location = new Point(20, 715);
+            btnClose.Size = new Size(325, 36);
+            btnClose.Location = new Point(20, 686);
             btnClose.Cursor = Cursors.Hand;
             btnClose.FlatStyle = FlatStyle.Flat;
             btnClose.FlatAppearance.BorderSize = 0;
@@ -510,6 +552,7 @@ namespace Kopolart.Windows.UI.Forms
             btnClose.Click += BtnClose_Click;
 
             Controls.Add(lblTitle);
+            Controls.Add(grpAccount);
             Controls.Add(grpGeneral);
             Controls.Add(grpAppearance);
             Controls.Add(grpCache);
@@ -678,6 +721,12 @@ namespace Kopolart.Windows.UI.Forms
                 cmbLayoutMode.BackColor = UIConstants.DarkMode.CardBackgroundDark;
                 cmbLayoutMode.ForeColor = UIConstants.DarkMode.MenuStripForeColor;
 
+                grpAccount.ForeColor = UIConstants.DarkMode.ThemeColor;
+                lblAccountStatus.ForeColor = UIConstants.DarkMode.MenuStripForeColor;
+                btnAccountLogin.BackColor = UIConstants.DarkMode.ThemeColor;
+                btnAccountLogin.ForeColor = Color.White;
+                btnOpenProfile.ForeColor = UIConstants.DarkMode.ThemeColor;
+                btnOpenProfile.FlatAppearance.BorderColor = Color.FromArgb(100, 100, 100);
                 grpGeneral.ForeColor = UIConstants.DarkMode.ThemeColor;
                 grpAppearance.ForeColor = UIConstants.DarkMode.ThemeColor;
                 grpCache.ForeColor = UIConstants.DarkMode.ThemeColor;
@@ -732,6 +781,12 @@ namespace Kopolart.Windows.UI.Forms
                 cmbLayoutMode.BackColor = Color.White;
                 cmbLayoutMode.ForeColor = Color.Black;
 
+                grpAccount.ForeColor = Color.FromArgb(74, 59, 42);
+                lblAccountStatus.ForeColor = Color.FromArgb(30, 30, 30);
+                btnAccountLogin.BackColor = Color.FromArgb(140, 86, 52);
+                btnAccountLogin.ForeColor = Color.White;
+                btnOpenProfile.ForeColor = Color.FromArgb(120, 95, 68);
+                btnOpenProfile.FlatAppearance.BorderColor = Color.FromArgb(180, 160, 140);
                 grpGeneral.ForeColor = Color.FromArgb(74, 59, 42);
                 grpAppearance.ForeColor = Color.FromArgb(74, 59, 42);
                 grpCache.ForeColor = Color.FromArgb(74, 59, 42);
@@ -751,8 +806,13 @@ namespace Kopolart.Windows.UI.Forms
         {
             if (_cloudSyncService == null)
             {
+                grpAccount.Enabled = false;
                 grpCloudSync.Enabled = false;
+                lblAccountStatus.Text = "سرویس حساب کاربری در دسترس نیست";
                 lblCloudSyncStatus.Text = "سرویس همگام‌سازی در دسترس نیست";
+                btnAccountLogin.Visible = false;
+                btnOpenProfile.Visible = false;
+                btnCloudSignOut.Visible = false;
                 return;
             }
 
@@ -761,12 +821,15 @@ namespace Kopolart.Windows.UI.Forms
             {
                 bool signedIn = _cloudSyncService.IsSignedIn;
                 chkAutoCloudSync.Checked = _cloudSyncService.AutoSyncEnabled;
+                btnAccountLogin.Visible = !signedIn;
+                btnOpenProfile.Visible = signedIn;
+                btnCloudSignOut.Visible = signedIn;
                 btnCloudSyncNow.Visible = signedIn;
                 btnCloudRestore.Visible = signedIn;
-                btnCloudSignOut.Visible = signedIn;
 
                 if (!signedIn)
                 {
+                    lblAccountStatus.Text = "کاربر مهمان — وارد حساب کپل‌آرت شوید";
                     lblCloudSyncStatus.Text = "برای همگام‌سازی خودکار وارد حساب کپل‌آرت شوید";
                 }
                 else
@@ -776,9 +839,10 @@ namespace Kopolart.Windows.UI.Forms
                     var accountText = !string.IsNullOrWhiteSpace(name) && !string.Equals(name, label, StringComparison.OrdinalIgnoreCase)
                         ? $"{name} (\u2066{label}\u2069)"
                         : $"\u2066{label}\u2069";
+                    lblAccountStatus.Text = !string.IsNullOrWhiteSpace(name) ? $"{name} عزیز • \u2066{label}\u2069" : accountText;
                     lblCloudSyncStatus.Text = _cloudSyncService.LastSyncUtc.HasValue
-                        ? $"{accountText} • آخرین سینک: {_cloudSyncService.LastSyncUtc.Value.ToLocalTime():yyyy/MM/dd HH:mm}"
-                        : $"{accountText} • آماده همگام‌سازی";
+                        ? $"آخرین سینک: {_cloudSyncService.LastSyncUtc.Value.ToLocalTime():yyyy/MM/dd HH:mm}"
+                        : "آماده همگام‌سازی";
                 }
             }
             finally
@@ -901,13 +965,72 @@ namespace Kopolart.Windows.UI.Forms
             }
         }
 
+        private async Task OnAccountLoginClickedAsync()
+        {
+            if (_cloudSyncService == null) return;
+            using var loginDialog = new CloudLoginDialog(_cloudSyncService, IsDark);
+            if (loginDialog.ShowDialog(this) != DialogResult.OK || loginDialog.VerifyResult == null)
+            {
+                RefreshCloudSyncUi();
+                return;
+            }
+
+            RefreshCloudSyncUi();
+            if (loginDialog.VerifyResult.HasRemoteBackup)
+            {
+                var answer = CustomMessageBox.Show(
+                    this,
+                    "یک بکاپ ابری برای حساب شما پیدا شد. آیا می‌خواهید داده‌های ابری با اطلاعات فعلی ادغام شوند؟\n(در صورت انتخاب «خیر»، اطلاعات فعلی به‌عنوان بکاپ جدید ذخیره می‌شوند.)",
+                    "بکاپ ابری پیدا شد",
+                    MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Question,
+                    IsDark);
+
+                if (answer == DialogResult.Yes)
+                {
+                    await ExecuteCloudRestoreAsync(Kopolart.Windows.Domain.Models.DataImportMode.Merge);
+                    return;
+                }
+            }
+
+            await OnCloudSyncNowClickedAsync();
+        }
+
+        private void OnOpenProfileClicked()
+        {
+            if (_cloudSyncService == null || !_cloudSyncService.IsSignedIn)
+                return;
+
+            var uid = _cloudSyncService.UserId;
+            var profileUrl = uid > 0
+                ? $"https://kopolart.ir/user/{uid}"
+                : "https://kopolart.ir/profile-edit";
+
+            var wv = GetWebView2();
+            if (wv?.CoreWebView2 != null)
+            {
+                wv.CoreWebView2.Navigate(profileUrl);
+                Close();
+                return;
+            }
+
+            try
+            {
+                Process.Start(new ProcessStartInfo(profileUrl) { UseShellExecute = true });
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"Failed to open profile URL: {ex.Message}");
+            }
+        }
+
         private async Task OnCloudSignOutClickedAsync()
         {
             if (_cloudSyncService == null) return;
             var confirm = CustomMessageBox.Show(
                 this,
-                "با خروج از حساب، همگام‌سازی خودکار متوقف می‌شود اما اطلاعات محلی و بکاپ قبلی روی سرور حفظ می‌شوند.",
-                "خروج از حساب ابری",
+                "آیا مطمئن هستید که می‌خواهید از حساب کاربری خود خارج شوید؟ همگام‌سازی خودکار متوقف می‌شود اما اطلاعات محلی و بکاپ قبلی روی سرور حفظ می‌شوند.",
+                "خروج از حساب کاربری",
                 MessageBoxButtons.YesNo,
                 MessageBoxIcon.Warning,
                 IsDark);
